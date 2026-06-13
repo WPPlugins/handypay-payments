@@ -1,0 +1,110 @@
+/**
+ * HandyPay pay-button — Gutenberg block editor script (no build step).
+ * Dynamic block: the markup is rendered server-side via the [handypay_pay]
+ * shortcode; here we only provide the editor controls + a live preview.
+ */
+( function ( blocks, element, blockEditor, components, serverSideRender, i18n ) {
+	'use strict';
+	var e = element.createElement;
+	var __ = i18n.__;
+	var InspectorControls = blockEditor.InspectorControls;
+	var useBlockProps = blockEditor.useBlockProps;
+	var PanelBody = components.PanelBody;
+	var TextControl = components.TextControl;
+	var SelectControl = components.SelectControl;
+	var SSR = serverSideRender;
+
+	blocks.registerBlockType( 'handypay/pay-button', {
+		apiVersion: 2,
+		title: __( 'HandyPay Button', 'handypay' ),
+		description: __( 'A pay button powered by HandyPay.', 'handypay' ),
+		icon: 'cart',
+		category: 'widgets',
+		keywords: [ 'pay', 'payment', 'checkout', 'handypay' ],
+		supports: { align: [ 'left', 'center', 'right' ], html: false },
+		attributes: {
+			amount: { type: 'string', default: '' },
+			currency: { type: 'string', default: 'USD' },
+			description: { type: 'string', default: '' },
+			buttonText: { type: 'string', default: '' },
+			link: { type: 'string', default: '' },
+			bgColor: { type: 'string', default: '' },
+			textColor: { type: 'string', default: '' },
+			size: { type: 'string', default: '' },
+			align: { type: 'string', default: '' }
+		},
+
+		edit: function ( props ) {
+			var a = props.attributes;
+			var set = props.setAttributes;
+			var blockProps = useBlockProps();
+			var field = function ( label, key, help ) {
+				return e( TextControl, {
+					label: label,
+					help: help,
+					value: a[ key ],
+					onChange: function ( v ) { var o = {}; o[ key ] = v; set( o ); }
+				} );
+			};
+
+			return e(
+				'div',
+				blockProps,
+				e(
+					InspectorControls,
+					{},
+					e(
+						PanelBody,
+						{ title: __( 'Payment', 'handypay' ), initialOpen: true },
+						field( __( 'Amount', 'handypay' ), 'amount', __( 'e.g. 50.00. Leave blank if using a saved link.', 'handypay' ) ),
+						e( SelectControl, {
+							label: __( 'Currency', 'handypay' ),
+							value: a.currency,
+							options: [ 'USD', 'JMD', 'CAD', 'EUR', 'GBP', 'TTD' ].map( function ( c ) { return { label: c, value: c }; } ),
+							onChange: function ( v ) { set( { currency: v } ); }
+						} ),
+						field( __( 'Description', 'handypay' ), 'description' ),
+						field( __( 'Saved link slug', 'handypay' ), 'link', __( 'Optional. Use a Payment Button you created under HandyPay → Buttons.', 'handypay' ) )
+					),
+					e(
+						PanelBody,
+						{ title: __( 'Appearance', 'handypay' ), initialOpen: false },
+						field( __( 'Button text', 'handypay' ), 'buttonText' ),
+						e( SelectControl, {
+							label: __( 'Size', 'handypay' ),
+							value: a.size,
+							options: [
+								{ label: __( 'Default', 'handypay' ), value: '' },
+								{ label: __( 'Small', 'handypay' ), value: 'sm' },
+								{ label: __( 'Medium', 'handypay' ), value: 'md' },
+								{ label: __( 'Large', 'handypay' ), value: 'lg' }
+							],
+							onChange: function ( v ) { set( { size: v } ); }
+						} ),
+						field( __( 'Background colour (hex)', 'handypay' ), 'bgColor', '#11ac35' ),
+						field( __( 'Text colour (hex)', 'handypay' ), 'textColor', '#ffffff' ),
+						field( __( 'Hover background (hex)', 'handypay' ), 'hoverBg' ),
+						field( __( 'Corner radius (px)', 'handypay' ), 'radius' ),
+						field( __( 'Padding X (px)', 'handypay' ), 'paddingX' ),
+						field( __( 'Padding Y (px)', 'handypay' ), 'paddingY' ),
+						field( __( 'Font size (px)', 'handypay' ), 'fontSize' ),
+						field( __( 'Font weight', 'handypay' ), 'fontWeight', __( 'e.g. 600', 'handypay' ) ),
+						e( SelectControl, {
+							label: __( 'Font', 'handypay' ),
+							value: a.font,
+							options: ( window.HandypayBlockData && window.HandypayBlockData.fonts ) || [ { label: __( 'Default', 'handypay' ), value: '' } ],
+							onChange: function ( v ) { set( { font: v } ); }
+						} )
+					)
+				),
+				e( SSR, {
+					block: 'handypay/pay-button',
+					attributes: a,
+					httpMethod: 'POST'
+				} )
+			);
+		},
+
+		save: function () { return null; }
+	} );
+} )( window.wp.blocks, window.wp.element, window.wp.blockEditor, window.wp.components, window.wp.serverSideRender, window.wp.i18n );

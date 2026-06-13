@@ -1,0 +1,635 @@
+/* HandyPay (Payments) — admin app shell. Loads on top of handypay-admin.css to
+   give the dashboard the same full-screen sidebar + flat shadcn look as the
+   merchant portal and the Bookings plugin. */
+:root {
+	--hp-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+	--hp-green: #11ac35;
+	--hp-green-dark: #0b8e2a;
+	--hp-ink: #101318;
+	--hp-muted: #6b7280;
+	--hp-border: #e6e8ec;
+	--hp-canvas: #ffffff;
+	--hp-sidebar: #f7f8fa;
+	--hp-navw: 240px;
+}
+.hp-i { flex: 0 0 auto; vertical-align: middle; }
+
+/* ── Full-screen takeover ───────────────────────────────────────────────── */
+html.wp-toolbar:has(body.handypay-app) { padding-top: 0 !important; }
+body.handypay-app #adminmenumain,
+body.handypay-app #adminmenuback,
+body.handypay-app #adminmenuwrap,
+body.handypay-app #wpadminbar,
+body.handypay-app #wpfooter,
+body.handypay-app #screen-meta,
+body.handypay-app #screen-meta-links { display: none !important; }
+body.handypay-app #wpbody-content > .notice,
+body.handypay-app #wpbody-content > .updated,
+body.handypay-app #wpbody-content > .error,
+body.handypay-app #wpbody-content > .update-nag,
+body.handypay-app .update-nag { display: none !important; }
+body.handypay-app #wpcontent { margin-left: 0 !important; padding-left: 0 !important; }
+body.handypay-app #wpbody { background: var(--hp-canvas); }
+body.handypay-app #wpbody-content {
+	padding: 28px 34px 60px calc(var(--hp-navw) + 36px);
+	box-sizing: border-box;
+	background: var(--hp-canvas);
+	min-height: 100vh;
+}
+
+/* ── Fullscreen setup wizard (no sidebar — LatePoint-style takeover) ─────── */
+body.handypay-app.handypay-wizard-full #wpbody-content {
+	padding: 0 0 60px;
+	min-height: 100vh;
+}
+body.handypay-app.handypay-wizard-full .handypay-topexit { display: none; }
+body.handypay-app.handypay-wizard-full .hp-wizard__top {
+	position: sticky; top: 0; z-index: 10;
+	background: rgba(255,255,255,.92); backdrop-filter: blur(8px);
+	border-bottom: 1px solid var(--hp-border);
+	padding: 16px 28px;
+}
+
+/* ── Sidebar ─────────────────────────────────────────────────────────────── */
+#handypay-appnav {
+	position: fixed; top: 0; left: 0; bottom: 0; width: var(--hp-navw); z-index: 9989;
+	background: var(--hp-sidebar); border-right: 1px solid var(--hp-border);
+	display: flex; flex-direction: column; padding: 0; overflow: hidden;
+	font-family: var(--hp-font); -webkit-font-smoothing: antialiased;
+}
+.handypay-appnav__brand { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--hp-border); text-decoration: none; flex: 0 0 auto; }
+.handypay-appnav__mark { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,.06); border: 1px solid #eef0f3; }
+.handypay-appnav__mark img { display: block; }
+.handypay-appnav__name { display: flex; flex-direction: column; line-height: 1.1; font-size: 14px; font-weight: 600; color: var(--hp-ink); letter-spacing: -0.01em; }
+.handypay-appnav__name small { font-size: 10px; font-weight: 600; color: var(--hp-muted); letter-spacing: 0.08em; text-transform: uppercase; }
+.handypay-appnav__scroll { flex: 1 1 auto; overflow-y: auto; padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; }
+.handypay-appnav__glabel { padding: 0 10px 8px; font-size: 11px; font-weight: 600; color: #98a1ad; text-transform: uppercase; letter-spacing: 0.06em; }
+.handypay-appnav__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.handypay-appnav__list li { margin: 0; }
+.handypay-appnav__item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: #475569 !important; text-decoration: none; font-size: 13.5px; font-weight: 500; line-height: 1.2; border: 1px solid transparent; transition: background .12s ease, color .12s ease, box-shadow .12s ease; }
+.handypay-appnav__item .hp-i { color: #98a1ad; transition: color .12s ease; }
+.handypay-appnav__item:hover { background: rgba(16,19,24,.04); color: var(--hp-ink) !important; }
+.handypay-appnav__item:hover .hp-i { color: #5b6573; }
+.handypay-appnav__item.is-active { background: #fff; color: var(--hp-ink) !important; font-weight: 600; border-color: var(--hp-border); box-shadow: 0 1px 2px rgba(16,24,40,.05); }
+.handypay-appnav__item.is-active .hp-i { color: var(--hp-green); }
+.handypay-appnav__foot { flex: 0 0 auto; padding: 10px 12px 14px; border-top: 1px solid var(--hp-border); display: flex; flex-direction: column; gap: 2px; }
+.handypay-appnav__exit .hp-i { color: #98a1ad; }
+
+/* ── Collapse to icons ──────────────────────────────────────────────────── */
+.handypay-appnav__collapse { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; margin-top: 4px; border: 0; background: none; cursor: pointer; border-radius: 8px; color: var(--hp-muted); font-family: var(--hp-font); font-size: 12.5px; font-weight: 500; }
+.handypay-appnav__collapse:hover { background: rgba(16,19,24,.04); color: var(--hp-ink); }
+.handypay-appnav__chev { width: 18px; text-align: center; font-size: 16px; line-height: 1; display: inline-block; transition: transform .15s ease; }
+body.handypay-app.handypay-nav-collapsed { --hp-navw: 68px; }
+.handypay-nav-collapsed .handypay-appnav__name,
+.handypay-nav-collapsed .handypay-appnav__glabel,
+.handypay-nav-collapsed .handypay-appnav__item > span,
+.handypay-nav-collapsed .handypay-appnav__clabel { display: none; }
+.handypay-nav-collapsed .handypay-appnav__brand { justify-content: center; padding: 0 8px; gap: 0; }
+.handypay-nav-collapsed .handypay-appnav__scroll { padding: 14px 10px; }
+.handypay-nav-collapsed .handypay-appnav__item,
+.handypay-nav-collapsed .handypay-appnav__collapse { justify-content: center; padding: 10px 0; }
+.handypay-nav-collapsed .handypay-appnav__chev { transform: rotate(180deg); }
+
+/* ── Add-ons (cross-promo cards) ────────────────────────────────────────── */
+.handypay-addons { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.handypay-addon { background: #fff; border: 1px solid var(--hp-border); border-radius: 12px; box-shadow: 0 1px 2px rgba(16,19,24,.04); overflow: hidden; }
+.handypay-addon__row { display: flex; align-items: center; gap: 12px; padding: 16px; }
+.handypay-addon__logo { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 10px; background: #fff; border: 1px solid var(--hp-border); display: flex; align-items: center; justify-content: center; }
+.handypay-addon__name { font-size: 14.5px; font-weight: 600; color: var(--hp-ink); display: flex; align-items: center; gap: 8px; }
+.handypay-addon__badge { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; background: #dcfce7; color: #0b6b25; border-radius: 999px; padding: 2px 8px; }
+.handypay-addon__cta { padding: 11px 16px; border-top: 1px solid #f1f2f4; }
+.handypay-addon__cta .hp-link { font-weight: 600; text-decoration: none; }
+
+/* ════ POLISH PASS — motion, roundness, lighter numbers ════ */
+@media (prefers-reduced-motion: no-preference) {
+	#handypay-appnav { transition: width .24s cubic-bezier(.4, 0, .2, 1); }
+	body.handypay-app #wpbody-content { transition: padding-left .24s cubic-bezier(.4, 0, .2, 1); }
+	.handypay-appnav__item { transition: background .14s ease, color .14s ease, box-shadow .14s ease; }
+	/* Short + subtle: long entrances on every server-rendered page read as "loading". */
+	body.handypay-app .hp-panel, body.handypay-app .handypay-card, body.handypay-app .hp-metric, body.handypay-app .handypay-addon {
+		animation: hpEnter .2s cubic-bezier(.23, 1, .32, 1) both;
+	}
+}
+@keyframes hpEnter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+body.handypay-app .hp-panel, body.handypay-app .handypay-card, body.handypay-app .handypay-addon { border-radius: 14px !important; }
+/* Numbers: lighter weight throughout. */
+body.handypay-app .hp-metric__value, body.handypay-app .hp-metric strong, body.handypay-app .handypay-card .hp-amount { font-weight: 600 !important; letter-spacing: -0.02em; }
+/* Nicer empty states (shared shapes). */
+.hp-empty-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 36px 20px; }
+.hp-empty-state__icon { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #f2f5f3; color: #aab2bb; margin-bottom: 6px; }
+.hp-empty-state__title { font-size: 14px; font-weight: 600; color: var(--hp-ink); }
+.hp-empty-state__hint { font-size: 12.5px; color: var(--hp-muted); max-width: 300px; line-height: 1.45; }
+.hp-skel { position: relative; overflow: hidden; background: #eef0f2; border-radius: 8px; }
+.hp-skel::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.65), transparent); animation: hpShimmer 1.3s infinite; }
+@keyframes hpShimmer { 100% { transform: translateX(100%); } }
+/* ── Mobile: shadcn-style off-canvas sidebar drawer ─────────────────────── */
+.handypay-mobilebar { display: none; }
+.handypay-scrim { display: none; }
+
+@media screen and (max-width: 782px) {
+	html.wp-toolbar:has(body.handypay-app) { padding-top: 46px !important; }
+	body.handypay-app #wpadminbar { display: block !important; }
+
+	/* Sidebar becomes a left drawer: keeps its desktop look, slides in. */
+	#handypay-appnav {
+		position: fixed; top: 46px; bottom: 0; left: 0;
+		width: min(290px, 84vw); z-index: 99990;
+		transform: translateX(-105%);
+		box-shadow: none;
+	}
+	body.handypay-nav-open #handypay-appnav {
+		transform: none;
+		box-shadow: 0 24px 60px -12px rgba(16,19,24,.35);
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		#handypay-appnav { transition: transform .26s cubic-bezier(.32,.72,0,1), box-shadow .26s ease; }
+	}
+	/* Drawer ignores the desktop "collapsed" mode — always full labels. */
+	body.handypay-app.handypay-nav-collapsed { --hp-navw: 0px; }
+	.handypay-nav-collapsed .handypay-appnav__name,
+	.handypay-nav-collapsed .handypay-appnav__glabel,
+	.handypay-nav-collapsed .handypay-appnav__item > span { display: inline-flex; }
+	.handypay-appnav__collapse { display: none; }
+
+	/* Scrim behind the open drawer. */
+	.handypay-scrim {
+		display: block; position: fixed; inset: 46px 0 0 0; z-index: 99989;
+		background: rgba(16,19,24,.45);
+		opacity: 0; pointer-events: none; transition: opacity .22s ease;
+	}
+	body.handypay-nav-open .handypay-scrim { opacity: 1; pointer-events: auto; }
+	body.handypay-nav-open { overflow: hidden; }
+
+	/* Mobile top bar: hamburger + brand (sticky under the admin bar). */
+	.handypay-mobilebar {
+		display: flex; align-items: center; gap: 10px;
+		position: sticky; top: 46px; z-index: 9988;
+		background: rgba(255,255,255,.94); backdrop-filter: blur(8px);
+		border-bottom: 1px solid var(--hp-border);
+		padding: 9px 12px;
+	}
+	.handypay-mobilebar__menu {
+		display: flex; align-items: center; justify-content: center;
+		width: 36px; height: 36px; padding: 0;
+		border: 1px solid var(--hp-border); border-radius: 9px;
+		background: #fff; color: #344054; cursor: pointer;
+	}
+	.handypay-mobilebar__menu:active { transform: scale(.96); }
+	.handypay-mobilebar__brand {
+		display: inline-flex; align-items: center; gap: 8px;
+		font-size: 14px; font-weight: 700; letter-spacing: -0.01em; color: var(--hp-ink);
+	}
+	.handypay-mobilebar__brand img { display: block; }
+
+	/* Content: full width, no sidebar inset; exit X tucks into the mobile bar row. */
+	body.handypay-app #wpbody-content { padding: 14px 14px 48px !important; }
+	.handypay-topexit { top: 54px; right: 10px; width: 34px; height: 34px; border: 0; box-shadow: none; z-index: 9989; }
+}
+
+/* ── Flatten existing content to the shadcn look ────────────────────────── */
+body.handypay-app .handypay-wrap,
+body.handypay-app .hp-page-wrap { max-width: 1180px; margin: 0; color: var(--hp-ink); }
+body.handypay-app .wrap > h1.wp-heading-inline { display: none; } /* WP duplicate title */
+
+body.handypay-app .handypay-card,
+body.handypay-app .hp-panel,
+body.handypay-app .hp-section > .hp-panel {
+	border: 1px solid var(--hp-border) !important;
+	border-radius: 12px !important;
+	box-shadow: 0 1px 2px rgba(16,19,24,.04) !important;
+}
+body.handypay-app .hp-page-head__title,
+body.handypay-app .handypay-dash__greeting { font-weight: 700; letter-spacing: -0.02em; }
+
+/* Tabular, lining figures for money/metrics */
+body.handypay-app .hp-metric, body.handypay-app .hp-metric__value,
+body.handypay-app .handypay-wrap table td, body.handypay-app .hp-page-wrap { font-variant-numeric: tabular-nums lining-nums; }
+body.handypay-app .hp-metric__value { font-weight: 600 !important; }
+
+/* Buttons → rounded, green primary */
+body.handypay-app .hp-btn--primary,
+body.handypay-app .handypay-wrap .button-primary {
+	background: var(--hp-green) !important; border-color: var(--hp-green) !important; color: #fff !important;
+	border-radius: 8px !important; font-weight: 600;
+}
+body.handypay-app .hp-btn--primary:hover,
+body.handypay-app .handypay-wrap .button-primary:hover { background: var(--hp-green-dark) !important; border-color: var(--hp-green-dark) !important; }
+body.handypay-app .hp-link, body.handypay-app .handypay-card__link { color: var(--hp-green); }
+
+/* ── Exit to WordPress (blue logo + top-right X) ────────────────────────── */
+body.handypay-app .handypay-appnav__exit .hp-i { color: #2271b1; }
+body.handypay-app .handypay-appnav__exit:hover .hp-i { color: #135e96; }
+.handypay-topexit {
+	position: fixed; top: 42px; right: 22px; z-index: 9992;
+	width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
+	border: 1px solid var(--hp-border); border-radius: 10px; background: #fff; color: #5b6573;
+	box-shadow: 0 1px 2px rgba(16,19,24,.06); transition: background .14s ease, color .14s ease, border-color .14s ease;
+}
+.handypay-topexit svg { width: 18px; height: 18px; }
+.handypay-topexit:hover { background: #f6f7f9; color: var(--hp-ink); border-color: #c4c9d0; }
+.handypay-topexit:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(17,172,53,.25); }
+.handypay-topexit::after {
+	content: attr(data-hp-tip); position: absolute; top: calc(100% + 8px); right: 0;
+	background: #101318; color: #fff; font-size: 12px; font-weight: 500;
+	font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+	padding: 5px 9px; border-radius: 7px; white-space: nowrap;
+	opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity .15s ease, transform .15s ease;
+}
+.handypay-topexit:hover::after, .handypay-topexit:focus-visible::after { opacity: 1; transform: none; }
+body.handypay-app .hp-page-head { padding-right: 48px; }
+/* (mobile topexit positioning lives in the off-canvas drawer block above) */
+
+/* ── Consistent form controls across EVERY app-shell screen ─────────────── */
+body.handypay-app input[type="text"],
+body.handypay-app input[type="url"],
+body.handypay-app input[type="email"],
+body.handypay-app input[type="number"],
+body.handypay-app input[type="search"],
+body.handypay-app input[type="password"],
+body.handypay-app input[type="tel"],
+body.handypay-app input[type="datetime-local"],
+body.handypay-app input[type="date"],
+body.handypay-app textarea,
+body.handypay-app select {
+	border: 1px solid #d7dbe0; border-radius: 8px;
+	padding: 8px 11px; min-height: 40px; line-height: 1.3;
+	background-color: #fff; color: var(--hp-ink); font-size: 14px;
+	box-shadow: none; transition: border-color .12s ease, box-shadow .12s ease;
+}
+body.handypay-app textarea { min-height: 76px; }
+body.handypay-app input:focus,
+body.handypay-app textarea:focus,
+body.handypay-app select:focus {
+	border-color: var(--hp-green) !important; box-shadow: 0 0 0 3px rgba(17,172,53,.15) !important; outline: none;
+}
+body.handypay-app input::placeholder, body.handypay-app textarea::placeholder { color: #9aa1ab; }
+body.handypay-app input.small-text { width: 90px; min-height: 40px; }
+body.handypay-app .regular-text { width: 100%; max-width: 420px; }
+body.handypay-app .large-text { width: 100%; }
+
+/* Native checkbox / radio → HandyPay green (skip the custom toggle's hidden input) */
+body.handypay-app input[type="checkbox"]:not(.hp-switch__input),
+body.handypay-app input[type="radio"]:not(.hp-switch__input) {
+	position: relative; width: 18px; height: 18px; min-height: 0; margin: 0 7px 0 0;
+	border: 1px solid #c4c9d0; border-radius: 5px; background: #fff; box-shadow: none;
+	appearance: none; -webkit-appearance: none; cursor: pointer; vertical-align: -3px;
+	transition: background .12s ease, border-color .12s ease;
+}
+body.handypay-app input[type="radio"]:not(.hp-switch__input) { border-radius: 50%; }
+body.handypay-app input[type="checkbox"]:not(.hp-switch__input):checked,
+body.handypay-app input[type="radio"]:not(.hp-switch__input):checked { background: var(--hp-green); border-color: var(--hp-green); }
+body.handypay-app input[type="checkbox"]:not(.hp-switch__input):checked::before {
+	content: ""; position: absolute; inset: 0; margin: 0;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.4l2.8 2.8L12.5 5'/%3E%3C/svg%3E") center / 12px no-repeat;
+}
+body.handypay-app input[type="radio"]:not(.hp-switch__input):checked::before {
+	content: ""; position: absolute; inset: 4px; margin: 0; border-radius: 50%; background: #fff;
+}
+body.handypay-app input[type="checkbox"]:not(.hp-switch__input):focus,
+body.handypay-app input[type="radio"]:not(.hp-switch__input):focus { border-color: var(--hp-green); box-shadow: 0 0 0 3px rgba(17,172,53,.15); outline: none; }
+
+/* form-table → tidy, modern settings rows (Plan, Fonts, etc.) */
+body.handypay-app .form-table { border-collapse: collapse; margin-top: 4px; }
+body.handypay-app .form-table th { width: 220px; vertical-align: top; padding: 16px 18px 16px 0; font-size: 13.5px; font-weight: 600; color: var(--hp-ink); }
+body.handypay-app .form-table td { padding: 13px 0; }
+body.handypay-app .form-table tr { border-top: 1px solid #f0f2f4; }
+body.handypay-app .form-table tr:first-child { border-top: 0; }
+body.handypay-app .form-table .description { color: var(--hp-muted); font-size: 12.5px; font-style: normal; margin-top: 6px; }
+body.handypay-app .form-table h2 { font-size: 15px; font-weight: 600; margin: 18px 0 2px; }
+
+/* WP buttons → rounded HandyPay style everywhere */
+body.handypay-app .button, body.handypay-app .page-title-action {
+	border-radius: 8px !important; border: 1px solid #d7dbe0; background: #fff; color: #344054;
+	min-height: 36px; padding: 0 14px; font-weight: 600; font-size: 13px; box-shadow: none;
+	display: inline-flex; align-items: center; line-height: 1;
+}
+body.handypay-app .button:hover, body.handypay-app .page-title-action:hover { background: #f6f7f9; border-color: #c4c9d0; color: var(--hp-ink); }
+body.handypay-app .button-primary, body.handypay-app .button-hero {
+	background: var(--hp-green) !important; border-color: var(--hp-green) !important; color: #fff !important;
+}
+body.handypay-app .button-primary:hover { background: var(--hp-green-dark) !important; border-color: var(--hp-green-dark) !important; }
+
+/* WP color picker (iris) → clean rounded chip: [swatch | label] */
+body.handypay-app .wp-picker-container .wp-color-result.button {
+	height: 40px; min-height: 40px; padding: 0; margin: 0;
+	border: 1px solid #d7dbe0 !important; border-radius: 8px !important;
+	box-shadow: none !important; overflow: hidden; vertical-align: top;
+}
+body.handypay-app .wp-picker-container .wp-color-result-text {
+	background: #fff; color: #344054; font-weight: 600; font-size: 13px;
+	line-height: 38px; padding: 0 14px; border-left: 1px solid #e4e7ec; border-radius: 0;
+}
+body.handypay-app .wp-picker-container .wp-color-result:hover .wp-color-result-text { background: #f6f7f9; }
+body.handypay-app .wp-picker-container .wp-color-result:focus { box-shadow: 0 0 0 3px rgba(17,172,53,.2) !important; }
+body.handypay-app .wp-picker-input-wrap { margin-left: 8px; vertical-align: top; }
+body.handypay-app .wp-picker-container input[type="text"].wp-color-picker { min-height: 40px; width: 100px; border-radius: 8px; }
+body.handypay-app .wp-picker-container .wp-picker-clear,
+body.handypay-app .wp-picker-container .wp-picker-default { min-height: 40px; border-radius: 8px; margin-left: 6px; }
+body.handypay-app .wp-picker-holder { padding-top: 8px; }
+body.handypay-app .iris-picker { border-radius: 10px !important; border: 1px solid var(--hp-border) !important; box-shadow: 0 8px 28px rgba(16,19,24,.12) !important; }
+
+/* Settings sections → soft rounded cards with real inset padding (less boxy).
+   Overrides both handypay-admin.css (hard 8px box) and the generic form-table
+   rule above (which zeroed the left inset on app-shell screens). */
+body.handypay-app .hp-settings-form .form-table {
+	background: #fff; border: 1px solid var(--hp-border); border-radius: 12px;
+	box-shadow: 0 1px 2px rgba(16,19,24,.04); margin: 6px 0 26px;
+}
+body.handypay-app .hp-settings-form .form-table tr { border-top: 1px solid #f0f2f4; border-bottom: 0; }
+body.handypay-app .hp-settings-form .form-table tr:first-child { border-top: 0; }
+body.handypay-app .hp-settings-form .form-table th {
+	width: 240px; vertical-align: top; padding: 18px 18px 18px 22px;
+	font-size: 13.5px; font-weight: 600; color: var(--hp-ink);
+}
+body.handypay-app .hp-settings-form .form-table td { padding: 18px 22px 18px 0; vertical-align: top; }
+body.handypay-app .hp-settings-form > h2 { font-size: 15px; font-weight: 700; letter-spacing: -.01em; margin: 22px 0 4px; }
+body.handypay-app .hp-settings-form > p { color: var(--hp-muted); font-size: 13px; max-width: 64ch; margin: 0 0 10px; }
+body.handypay-app .hp-settings-form .submit { padding: 18px 0 0; margin: 0; }
+
+/* ── Toasts (sonner-style) ──────────────────────────────────────────────── */
+.hp-toasts { position: fixed; bottom: 24px; right: 24px; z-index: 100001; display: flex; flex-direction: column; gap: 10px; max-width: min(380px, calc(100vw - 32px)); pointer-events: none; }
+.hp-toast { pointer-events: auto; display: flex; align-items: flex-start; gap: 10px; background: #fff; color: #101318; border: 1px solid #e6e8ec; border-radius: 12px; box-shadow: 0 10px 30px rgba(16,19,24,.16); padding: 12px 14px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 13.5px; line-height: 1.4; opacity: 0; transform: translateY(8px) scale(.98); transition: opacity .22s ease, transform .22s ease; }
+.hp-toast.is-in { opacity: 1; transform: none; }
+.hp-toast.is-out { opacity: 0; transform: translateY(8px) scale(.98); }
+.hp-toast__icon { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; margin-top: 1px; }
+.hp-toast--success .hp-toast__icon { background: #11ac35; }
+.hp-toast--error .hp-toast__icon { background: #dc2626; }
+.hp-toast--info .hp-toast__icon { background: #2563eb; }
+.hp-toast__msg { flex: 1; padding-top: 1px; }
+.hp-toast__x { flex: 0 0 auto; appearance: none; border: 0; background: none; cursor: pointer; color: #9aa1ab; font-size: 18px; line-height: 1; padding: 0 2px; }
+.hp-toast__x:hover { color: #101318; }
+@media (prefers-reduced-motion: reduce) { .hp-toast { transition: none; } }
+
+/* ── Confirm dialog ─────────────────────────────────────────────────────── */
+.hp-dialog { position: fixed; inset: 0; z-index: 100002; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(16,19,24,.5); opacity: 0; transition: opacity .18s ease; }
+.hp-dialog.is-in { opacity: 1; }
+.hp-dialog__card { width: 100%; max-width: 420px; background: #fff; border-radius: 16px; box-shadow: 0 24px 64px rgba(16,19,24,.28); padding: 22px 22px 18px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; transform: translateY(8px) scale(.98); transition: transform .2s cubic-bezier(.23,1,.32,1); }
+.hp-dialog.is-in .hp-dialog__card { transform: none; }
+.hp-dialog__title { margin: 0 0 6px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; color: #101318; }
+.hp-dialog__msg { margin: 0 0 18px; font-size: 13.5px; color: #6b7280; line-height: 1.5; }
+.hp-dialog__foot { display: flex; justify-content: flex-end; gap: 10px; }
+.hp-dialog__btn { appearance: none; cursor: pointer; font-family: inherit; font-size: 13.5px; font-weight: 600; padding: 9px 16px; border-radius: 9px; border: 1px solid #e6e8ec; background: #fff; color: #101318; transition: background .12s ease, border-color .12s ease; }
+.hp-dialog__btn:hover { background: #f6f7f9; }
+.hp-dialog__btn--primary { background: #11ac35; border-color: #11ac35; color: #fff; }
+.hp-dialog__btn--primary:hover { background: #0b8e2a; border-color: #0b8e2a; }
+.hp-dialog__btn--primary.is-danger { background: #dc2626; border-color: #dc2626; }
+.hp-dialog__btn--primary.is-danger:hover { background: #b91c1c; border-color: #b91c1c; }
+@media (prefers-reduced-motion: reduce) { .hp-dialog, .hp-dialog__card { transition: none; } }
+
+/* ── Polish: press feedback + interaction motion (transform/opacity only) ── */
+body.handypay-app .hp-btn, body.handypay-app .button, body.handypay-app .button-primary,
+body.handypay-app .hp-dialog__btn, body.handypay-app .page-title-action {
+	transition: transform .14s cubic-bezier(0.23,1,0.32,1), background-color .14s ease, border-color .14s ease, color .14s ease, box-shadow .14s ease;
+}
+body.handypay-app .hp-btn:active, body.handypay-app .button:active, body.handypay-app .hp-dialog__btn:active,
+body.handypay-app .handypay-topexit:active, body.handypay-app .handypay-appnav__collapse:active,
+body.handypay-app .hp-refund__go:active, body.handypay-app .page-title-action:active { transform: scale(0.97); }
+body.handypay-app .handypay-appnav__item { transition: background-color .14s ease, color .14s ease, box-shadow .14s ease, transform .12s cubic-bezier(0.23,1,0.32,1); }
+body.handypay-app .handypay-appnav__item:active { transform: scale(0.98); }
+body.handypay-app .handypay-addon, body.handypay-app .hp-tile { transition: transform .16s cubic-bezier(0.23,1,0.32,1), border-color .15s ease, box-shadow .15s ease; }
+@media (hover: hover) and (pointer: fine) {
+	body.handypay-app .hp-tile:hover { transform: translateY(-1px); }
+}
+/* Tooltip for icon-only controls when the sidebar is collapsed */
+body.handypay-app.handypay-nav-collapsed .handypay-appnav__item[title]:hover::after,
+body.handypay-app .handypay-appnav__collapse[title]:hover::after {
+	content: attr(title); position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%);
+	background: #101318; color: #fff; font-size: 12px; font-weight: 500; white-space: nowrap;
+	padding: 5px 9px; border-radius: 7px; pointer-events: none; z-index: 100000;
+	box-shadow: 0 6px 18px rgba(16,19,24,.18);
+}
+body.handypay-app.handypay-nav-collapsed .handypay-appnav__item, body.handypay-app .handypay-appnav__collapse { position: relative; }
+@media (prefers-reduced-motion: reduce) {
+	body.handypay-app .hp-btn, body.handypay-app .button, body.handypay-app .handypay-appnav__item,
+	body.handypay-app .handypay-addon, body.handypay-app .hp-tile, body.handypay-app .hp-dialog__btn, body.handypay-app .handypay-topexit { transition: none !important; }
+	body.handypay-app .hp-btn:active, body.handypay-app .hp-tile:hover, body.handypay-app .handypay-appnav__item:active { transform: none !important; }
+}
+
+/* ── Modern data table ──────────────────────────────────────────────────── */
+body.handypay-app .hp-tablecard { border: 1px solid var(--hp-border); border-radius: 14px; background: #fff; box-shadow: 0 1px 2px rgba(16,19,24,.04); overflow: hidden; }
+body.handypay-app .hp-table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 0; }
+body.handypay-app .hp-table thead th { text-align: left; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--hp-muted); background: #fafbfc; padding: 11px 16px; border-bottom: 1px solid var(--hp-border); white-space: nowrap; }
+body.handypay-app .hp-table thead th.is-sortable { cursor: pointer; user-select: none; }
+body.handypay-app .hp-table thead th.is-sortable:hover { color: var(--hp-ink); }
+body.handypay-app .hp-table thead th[data-dir]::after { content: '▲'; font-size: 8px; margin-left: 5px; vertical-align: 1px; }
+body.handypay-app .hp-table thead th[data-dir="desc"]::after { content: '▼'; }
+body.handypay-app .hp-table tbody td { padding: 13px 16px; border-bottom: 1px solid #f0f2f4; color: var(--hp-ink); vertical-align: middle; }
+body.handypay-app .hp-table tbody tr:last-child td { border-bottom: 0; }
+body.handypay-app .hp-table tbody tr { transition: background .12s ease; }
+body.handypay-app .hp-table tbody tr:hover { background: #f8fafc; }
+body.handypay-app .hp-table code { font-size: 11px; background: #f3f4f6; padding: 1px 6px; border-radius: 5px; color: #5b6573; }
+body.handypay-app .hp-table .hp-muted { font-size: 12px; }
+body.handypay-app .hp-cellhead { font-weight: 600; color: var(--hp-ink); }
+body.handypay-app .hp-table__amount { font-variant-numeric: tabular-nums lining-nums; font-weight: 600; white-space: nowrap; }
+body.handypay-app .hp-table__actions { text-align: right; white-space: nowrap; }
+body.handypay-app .hp-table__actions a, body.handypay-app .hp-table__actions button.hp-linkbtn { text-decoration: none; font-weight: 600; font-size: 12.5px; margin-left: 14px; background: none; border: 0; cursor: pointer; color: var(--hp-green); font-family: var(--hp-font); }
+body.handypay-app .hp-table__actions a:first-child, body.handypay-app .hp-table__actions button.hp-linkbtn:first-child { margin-left: 0; }
+@media (max-width: 782px) {
+	body.handypay-app .hp-table thead { display: none; }
+	body.handypay-app .hp-table tbody tr { display: block; padding: 12px 4px; border-bottom: 1px solid #eef0f2; }
+	body.handypay-app .hp-table tbody tr:last-child { border-bottom: 0; }
+	body.handypay-app .hp-table tbody td { display: flex; justify-content: space-between; gap: 16px; border: 0; padding: 4px 16px; }
+	body.handypay-app .hp-table__actions { justify-content: flex-start; }
+}
+
+/* ── Search box ─────────────────────────────────────────────────────────── */
+body.handypay-app .hp-search { margin: 0; }
+body.handypay-app .hp-search input[type="search"] {
+	width: 240px; max-width: 50vw; min-height: 36px !important;
+	padding: 6px 12px 6px 34px !important; border-radius: 9px !important;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%239aa1ab'%3E%3Cpath d='M229.66 218.34l-50.07-50.06a88.11 88.11 0 1 0-11.31 11.31l50.06 50.07a8 8 0 0 0 11.32-11.32ZM40 112a72 72 0 1 1 72 72 72.08 72.08 0 0 1-72-72Z'/%3E%3C/svg%3E");
+	background-repeat: no-repeat; background-position: 11px center; background-size: 15px;
+}
+
+/* ── Filter pills ───────────────────────────────────────────────────────── */
+body.handypay-app .hp-filters { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0 0 16px; padding: 4px; background: #f3f4f6; border-radius: 10px; }
+body.handypay-app .hp-filters a { text-decoration: none; font-size: 12.5px; font-weight: 600; color: var(--hp-muted); padding: 5px 12px; border-radius: 7px; transition: background .12s ease, color .12s ease; }
+body.handypay-app .hp-filters a:hover { color: var(--hp-ink); }
+body.handypay-app .hp-filters a.is-active { background: #fff; color: var(--hp-ink); box-shadow: 0 1px 2px rgba(16,24,40,.06); }
+
+/* ── Pagination ─────────────────────────────────────────────────────────── */
+body.handypay-app .hp-pagination { display: flex; gap: 4px; margin-top: 16px; }
+body.handypay-app .hp-pagination .page-numbers { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; padding: 0 10px; border: 1px solid var(--hp-border); border-radius: 8px; background: #fff; color: var(--hp-ink); text-decoration: none; font-size: 13px; font-weight: 600; }
+body.handypay-app .hp-pagination .page-numbers.current { background: var(--hp-green); border-color: var(--hp-green); color: #fff; }
+body.handypay-app .hp-pagination .page-numbers:hover:not(.current) { background: #f6f7f9; }
+
+/* ── Refund inline form ─────────────────────────────────────────────────── */
+body.handypay-app .hp-refund { margin-top: 8px; display: none; }
+body.handypay-app .hp-refund.is-open { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+body.handypay-app .hp-refund input[type="number"] { width: 96px; min-height: 32px; padding: 4px 8px; border: 1px solid #d7dbe0; border-radius: 7px; font-size: 12.5px; }
+body.handypay-app .hp-refund .hp-refund__go { background: #b91c1c; border: 1px solid #b91c1c; color: #fff; border-radius: 7px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+body.handypay-app .hp-table__actions a.hp-link-danger, body.handypay-app .hp-table__actions button.hp-link-danger { color: #b91c1c; }
+
+/* ── Form layout (create/edit button) ───────────────────────────────────── */
+body.handypay-app .hp-form-grid { display: grid; grid-template-columns: minmax(0,1fr) 320px; gap: 20px; align-items: start; max-width: 1080px; }
+@media (max-width: 920px) { body.handypay-app .hp-form-grid { grid-template-columns: 1fr; } }
+body.handypay-app .hp-form-main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+body.handypay-app .hp-form-aside { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 32px; }
+body.handypay-app .hp-card-pad { padding: 18px 20px; }
+body.handypay-app .hp-card-title { margin: 0 0 14px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: #101318; }
+body.handypay-app .hp-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 15px; }
+body.handypay-app .hp-field:last-child { margin-bottom: 0; }
+body.handypay-app .hp-field label { font-size: 13px; font-weight: 600; color: #101318; }
+body.handypay-app .hp-field input, body.handypay-app .hp-field select, body.handypay-app .hp-field textarea { width: 100%; }
+body.handypay-app .hp-field .hp-help { margin: 0; font-size: 12px; color: #6b7280; line-height: 1.4; }
+body.handypay-app .hp-field .hp-help code { font-size: 11px; background: #f3f4f6; padding: 1px 5px; border-radius: 5px; }
+body.handypay-app .hp-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 600px) { body.handypay-app .hp-grid-2 { grid-template-columns: 1fr; } }
+
+/* Toggle switch */
+body.handypay-app .hp-switch { display: flex; align-items: center; gap: 11px; cursor: pointer; margin-bottom: 14px; }
+body.handypay-app .hp-switch:last-child { margin-bottom: 0; }
+body.handypay-app .hp-switch__input { position: absolute; opacity: 0; width: 0; height: 0; }
+body.handypay-app .hp-switch__track { flex: 0 0 auto; width: 38px; height: 22px; border-radius: 999px; background: #d1d6dc; position: relative; transition: background .16s ease; }
+body.handypay-app .hp-switch__track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,.2); transition: transform .16s ease; }
+body.handypay-app .hp-switch__input:checked + .hp-switch__track { background: var(--hp-green); }
+body.handypay-app .hp-switch__input:checked + .hp-switch__track::after { transform: translateX(16px); }
+body.handypay-app .hp-switch__input:focus-visible + .hp-switch__track { box-shadow: 0 0 0 3px rgba(17,172,53,.25); }
+body.handypay-app .hp-switch__label { font-size: 13.5px; color: #101318; }
+
+/* Colour field (native picker + hex) */
+body.handypay-app .hp-colorfield { display: flex; align-items: center; gap: 8px; }
+body.handypay-app .hp-colorfield input[type="color"] { width: 38px; height: 38px; min-height: 38px; padding: 2px; border: 1px solid #d7dbe0; border-radius: 8px; background: #fff; cursor: pointer; flex: 0 0 auto; }
+body.handypay-app .hp-colorfield .hp-color-hex { flex: 1; font-variant-numeric: tabular-nums; }
+
+/* Live preview */
+body.handypay-app .hp-preview-card { text-align: center; }
+body.handypay-app .hp-preview-stage { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px 12px; background: linear-gradient(180deg,#fafbfc,#f3f5f7); border: 1px dashed #dfe3e8; border-radius: 12px; }
+body.handypay-app .hp-preview-desc { margin: 0; font-size: 13px; color: #475569; max-width: 240px; }
+body.handypay-app .hp-preview-btn { appearance: none; border: 0; cursor: default; padding: 11px 22px; font-size: 14.5px; font-weight: 600; background: var(--hp-green); color: #fff; border-radius: 10px; }
+body.handypay-app .hp-preview-amount { margin: 0; font-size: 12.5px; color: #6b7280; font-variant-numeric: tabular-nums lining-nums; }
+
+/* Share rows + small button */
+body.handypay-app .hp-btn--sm { padding: 5px 11px; font-size: 12px; }
+body.handypay-app .hp-share-row { display: flex; align-items: center; gap: 8px; }
+body.handypay-app .hp-share-row code { flex: 1; overflow: auto; white-space: nowrap; font-size: 11.5px; background: #f3f4f6; padding: 7px 10px; border-radius: 8px; color: #475569; }
+body.handypay-app .hp-form-actions { display: flex; gap: 10px; }
+body.handypay-app .hp-form-actions .hp-btn { flex: 1; justify-content: center; }
+
+/* ── Disputes ───────────────────────────────────────────────────────────── */
+body.handypay-app .hp-dispute-summary { padding: 18px 20px; margin-bottom: 18px; }
+body.handypay-app .hp-dispute-summary__grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+@media (max-width: 782px) { body.handypay-app .hp-dispute-summary__grid { grid-template-columns: 1fr 1fr; } }
+body.handypay-app .hp-dispute-summary__grid > div { display: flex; flex-direction: column; gap: 3px; }
+body.handypay-app .hp-dispute-summary__label { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--hp-muted); }
+body.handypay-app .hp-dispute-summary__grid strong { font-size: 16px; font-weight: 600; color: var(--hp-ink); letter-spacing: -0.01em; }
+body.handypay-app .hp-evidence-form { padding: 20px 22px; max-width: 720px; }
+body.handypay-app .hp-evidence-form__title { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+body.handypay-app .hp-evidence-form .hp-field { display: flex; flex-direction: column; gap: 5px; margin-top: 16px; }
+body.handypay-app .hp-evidence-form .hp-field label { font-size: 13px; font-weight: 600; color: var(--hp-ink); }
+body.handypay-app .hp-evidence-form .hp-field input,
+body.handypay-app .hp-evidence-form .hp-field textarea { width: 100%; }
+body.handypay-app .hp-evidence-form__actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--hp-border); }
+
+/* ── Keyboard focus (a11y): one consistent green ring, only for keyboard ── */
+body.handypay-app .hp-btn:focus-visible,
+body.handypay-app .button:focus-visible,
+body.handypay-app .page-title-action:focus-visible,
+body.handypay-app .hp-link:focus-visible,
+body.handypay-app .hp-callout__dismiss:focus-visible,
+body.handypay-app .handypay-appnav__item:focus-visible,
+body.handypay-app .handypay-appnav__collapse:focus-visible,
+body.handypay-app .hp-table__actions a:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 3px rgba(17,172,53,.3);
+	border-radius: 8px;
+}
+
+/* ── Skeleton loading ───────────────────────────────────────────────────── */
+/* Base shimmer primitive: a soft block with a translateX'd highlight sweep
+   (transform-only → GPU-friendly; no layout/paint churn). */
+.hp-skel {
+	position: relative;
+	display: block;
+	border-radius: 6px;
+	background: #eef0f3;
+	overflow: hidden;
+}
+.hp-skel::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	transform: translateX(-100%);
+	background: linear-gradient(90deg, transparent, rgba(255,255,255,.65), transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.hp-skel::after { animation: hpShimmer 1.4s ease-in-out infinite; }
+}
+@keyframes hpShimmer {
+	to { transform: translateX(100%); }
+}
+
+/* Table skeleton rows (use .hp-skel cells inside .hp-table-skel). */
+body.handypay-app .hp-table-skel tbody td { padding: 15px 16px; }
+body.handypay-app .hp-table-skel .hp-skel { height: 12px; width: 100%; }
+body.handypay-app .hp-table-skel .hp-skel--sm { width: 55%; }
+body.handypay-app .hp-table-skel .hp-skel--xs { width: 35%; }
+
+/* Dashboard chart: skeleton placeholder shown until Chart.js paints, then
+   faded out when handypay-chart.js adds .is-ready (opacity-only transition). */
+body.handypay-app .hp-chart::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	border-radius: 10px;
+	background:
+		linear-gradient(to top, rgba(17,172,53,.07), transparent 55%),
+		#f3f4f6;
+	opacity: 1;
+	transition: opacity .35s ease;
+	pointer-events: none;
+}
+body.handypay-app .hp-chart::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	transform: translateX(-100%);
+	background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
+	pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+	body.handypay-app .hp-chart:not(.is-ready)::after { animation: hpShimmer 1.4s ease-in-out infinite; }
+}
+body.handypay-app .hp-chart.is-ready::before,
+body.handypay-app .hp-chart.is-ready::after { opacity: 0; animation: none; }
+
+/* ── Mobile: floating "Exit to WordPress" button (bottom-right) ──────────── */
+.handypay-fab-wp { display: none; }
+@media screen and (max-width: 782px) {
+	.handypay-fab-wp {
+		position: fixed;
+		right: 16px;
+		bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+		z-index: 9987; /* under the drawer + scrim */
+		display: flex; align-items: center; justify-content: center;
+		width: 48px; height: 48px; border-radius: 50%;
+		background: #fff; color: #2271b1;
+		border: 1px solid var(--hp-border);
+		box-shadow: 0 6px 20px -4px rgba(16,19,24,.25), 0 2px 6px rgba(16,19,24,.08);
+		transition: transform .14s ease, box-shadow .14s ease, color .14s ease;
+	}
+	.handypay-fab-wp:hover { color: #135e96; box-shadow: 0 10px 26px -4px rgba(16,19,24,.3), 0 2px 6px rgba(16,19,24,.08); }
+	.handypay-fab-wp:active { transform: scale(.94); }
+	.handypay-fab-wp:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(34,113,177,.35), 0 6px 20px -4px rgba(16,19,24,.25); }
+	/* The top-right exit ✕ is redundant once the FAB exists on mobile. */
+	.handypay-topexit { display: none; }
+}
+
+/* ── Navigation progress bar (instant feedback on sidebar clicks) ────────── */
+body.handypay-app.hp-navigating::after {
+	content: "";
+	position: fixed; top: 0; left: 0; right: 0; height: 3px;
+	z-index: 100010;
+	background: linear-gradient(90deg, transparent, var(--hp-green) 40%, var(--hp-green) 60%, transparent);
+	transform: translateX(-100%);
+	animation: hpNavBar 1s cubic-bezier(.4, 0, .2, 1) infinite;
+	pointer-events: none;
+}
+@keyframes hpNavBar { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+	body.handypay-app.hp-navigating::after { animation: none; transform: none; background: var(--hp-green); }
+}
+/* Dim the outgoing page slightly so the click clearly "took". */
+body.handypay-app.hp-navigating #wpbody-content { opacity: .75; transition: opacity .2s ease; }

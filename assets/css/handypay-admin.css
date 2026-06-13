@@ -1,0 +1,1524 @@
+/* HandyPay – admin styles */
+
+/* ── Shared ────────────────────────────────────────────────────────────── */
+
+.handypay-wrap {
+	max-width: 1100px;
+	font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+/* Inherit Inter into our content where WP would otherwise apply Open Sans. */
+.handypay-wrap h1,
+.handypay-wrap h2,
+.handypay-wrap h3,
+.handypay-wrap p,
+.handypay-wrap .button,
+.handypay-wrap table,
+.handypay-wrap input,
+.handypay-wrap select,
+.handypay-wrap textarea,
+.handypay-wrap code,
+.handypay-wrap pre {
+	font-family: inherit;
+}
+/* But keep `code/pre` monospace-feeling for things like the webhook URL. */
+.handypay-wrap code,
+.handypay-wrap pre,
+.handypay-onboard__webhook {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+.handypay-card {
+	background: #fff;
+	border: 1px solid #e2e8f0;
+	border-radius: 12px;
+	padding: 18px 20px;
+	margin: 18px 0;
+	box-shadow: 0 1px 0 rgba(0,0,0,0.02);
+}
+.handypay-card__head {
+	display: flex; align-items: center; justify-content: space-between;
+	margin-bottom: 12px;
+}
+.handypay-card__head h2 { margin: 0; font-size: 15px; }
+.handypay-card__meta { color: #475569; font-weight: 600; }
+.handypay-card__link { font-size: 13px; }
+
+.handypay-empty { color: #64748b; margin: 8px 0; }
+
+/* ── Dashboard ─────────────────────────────────────────────────────────── */
+
+.handypay-dash__header {
+	display: flex; align-items: flex-end; justify-content: space-between;
+	gap: 18px; margin: 18px 0 14px;
+}
+.handypay-dash__greeting { margin: 0; }
+.handypay-dash__sub { color: #475569; margin: 4px 0 0; }
+.handypay-dash__actions { display: flex; gap: 8px; }
+
+.handypay-dash__notice {
+	background: #fffbeb;
+	border: 1px solid #fde68a;
+	color: #92400e;
+	padding: 12px 14px;
+	border-radius: 10px;
+	margin: 14px 0;
+}
+.handypay-dash__upgrade {
+	display: flex; justify-content: space-between; align-items: center; gap: 12px;
+	background: #0f172a;
+	color: #fff;
+	border-color: #1e293b;
+}
+.handypay-dash__upgrade strong { color: #fff; }
+.handypay-dash__upgrade span { display: block; color: #cbd5e1; margin-top: 2px; font-size: 13px; }
+.handypay-dash__upgrade .button {
+	background: #fbbf24; color: #0f172a; border-color: #fbbf24;
+	font-weight: 600;
+}
+.handypay-dash__upgrade .button:hover { background: #f59e0b; border-color: #f59e0b; color: #0f172a; }
+
+/* Back-compat shim for any lingering legacy badge usage. */
+.handypay-pro-pill { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; background: #0f172a; color: #fff; font-size: 11px; font-weight: 600; }
+.handypay-pro-tag  { display: inline-flex; padding: 2px 7px; border-radius: 4px; background: #fff7ed; color: #9a3412; font-style: normal; font-size: 10px; font-weight: 700; text-transform: uppercase; box-shadow: inset 0 0 0 1px #fed7aa; }
+
+.handypay-kpis {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+	gap: 14px;
+	margin: 18px 0;
+}
+.handypay-kpi {
+	background: #fff;
+	border: 1px solid #e2e8f0;
+	border-radius: 12px;
+	padding: 16px 18px;
+}
+.handypay-kpi__label { color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+.handypay-kpi__value { font-size: 26px; font-weight: 700; line-height: 1.1; margin: 8px 0 4px; color: #0f172a; }
+.handypay-kpi__sub   { color: #475569; font-size: 13px; }
+
+.handypay-spark { display: block; width: 100%; height: 140px; }
+
+.handypay-dash__grid {
+	display: grid;
+	grid-template-columns: 2fr 1fr;
+	gap: 14px;
+}
+@media (max-width: 900px) {
+	.handypay-dash__grid { grid-template-columns: 1fr; }
+}
+
+.handypay-list { width: 100%; border-collapse: collapse; }
+.handypay-list td { padding: 10px 0; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+.handypay-list tr:last-child td { border-bottom: 0; }
+.handypay-list__title { font-weight: 600; color: #0f172a; }
+.handypay-list__sub   { color: #64748b; font-size: 12px; margin-top: 2px; }
+.handypay-list__amount { text-align: right; font-weight: 600; white-space: nowrap; }
+
+.handypay-breakdown { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.handypay-breakdown li {
+	display: grid;
+	grid-template-columns: 90px 32px 1fr 36px;
+	align-items: center;
+	gap: 8px;
+}
+.handypay-breakdown__count { color: #0f172a; font-weight: 600; text-align: right; }
+.handypay-breakdown__bar {
+	height: 6px; background: #f1f5f9; border-radius: 999px; overflow: hidden;
+}
+.handypay-breakdown__bar > span {
+	display: block; height: 100%; background: #0f172a; border-radius: 999px;
+}
+.handypay-breakdown__pct { color: #64748b; font-size: 12px; text-align: right; }
+
+.handypay-quicklinks ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.handypay-quicklinks li a { display: block; padding: 10px 12px; background: #f8fafc; border-radius: 8px; text-decoration: none; }
+.handypay-quicklinks li a:hover { background: #eef2f7; }
+
+/* ── Onboarding wizard ─────────────────────────────────────────────────── */
+
+
+.handypay-status-panel {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 14px 18px;
+	margin: 18px 0;
+	background: #fff;
+	border-left: 4px solid #94a3b8;
+	border-radius: 6px;
+	box-shadow: 0 1px 0 rgba(0,0,0,0.04);
+}
+.handypay-status-panel.is-ok      { border-left-color: #11ac35; }
+.handypay-status-panel.is-error   { border-left-color: #dc2626; }
+.handypay-status-panel.is-unknown { border-left-color: #f59e0b; }
+
+.handypay-status-panel__icon {
+	flex: 0 0 32px;
+	width: 32px; height: 32px;
+	display: inline-flex;
+	align-items: center; justify-content: center;
+	background: #f1f5f9;
+	color: #475569;
+	border-radius: 50%;
+	font-weight: 700;
+}
+.handypay-status-panel.is-ok    .handypay-status-panel__icon { background: #dcfce7; color: #166534; }
+.handypay-status-panel.is-error .handypay-status-panel__icon { background: #fee2e2; color: #991b1b; }
+.handypay-status-panel.is-unknown .handypay-status-panel__icon { background: #fef3c7; color: #92400e; }
+
+.handypay-status-panel__body { display: flex; flex-direction: column; line-height: 1.4; }
+.handypay-status-panel__meta { color: #64748b; font-size: 13px; }
+
+.handypay-onboard {
+	background: #fff;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 24px 28px;
+	margin: 20px 0 28px;
+}
+
+.handypay-onboard__hero h2 { margin-top: 0; }
+.handypay-onboard__hero p  { color: #475569; margin: 6px 0 16px; }
+
+.handypay-onboard__cta { display: flex; gap: 10px; flex-wrap: wrap; }
+.handypay-onboard__hint { margin-top: 12px; color: #64748b; font-size: 13px; }
+
+.handypay-onboard__steps {
+	list-style: none;
+	margin: 24px 0 0;
+	padding: 0;
+	display: grid;
+	gap: 16px;
+}
+.handypay-onboard__steps li {
+	display: grid;
+	grid-template-columns: 36px 1fr;
+	gap: 14px;
+	align-items: start;
+	padding: 14px;
+	background: #f8fafc;
+	border-radius: 8px;
+}
+.handypay-onboard__steps strong { display: block; margin-bottom: 4px; }
+.handypay-onboard__steps p { margin: 0; color: #475569; }
+
+.handypay-onboard__step-num {
+	width: 32px; height: 32px;
+	display: inline-flex; align-items: center; justify-content: center;
+	background: #0f172a; color: #fff;
+	border-radius: 50%;
+	font-weight: 700;
+}
+
+.handypay-onboard__webhook {
+	display: inline-block;
+	padding: 6px 10px;
+	background: #0f172a;
+	color: #f8fafc;
+	border-radius: 6px;
+	margin-right: 6px;
+	font-size: 12px;
+	word-break: break-all;
+}
+
+.handypay-test-form {
+	margin: 18px 0 28px;
+	padding: 14px 16px;
+	background: #f8fafc;
+	border-radius: 8px;
+}
+.handypay-test-form .description { margin-left: 10px; color: #64748b; }
+
+/* ── Plan & Billing ────────────────────────────────────────────────────── *
+ * Stripe-Dashboard-style settings layout. White surfaces, hairline borders,
+ * compact information density, real numbers everywhere. Typography does the
+ * work; comparison table is the actual pitch.
+ *
+ * Tokens (matching Stripe Dashboard's actual palette):
+ *   ink         #101318   primary text + buttons (Stripe's signature deep navy)
+ *   ink-2       #425466   body / labels
+ *   ink-3       #6b7280   muted / metadata
+ *   line        #e4e7ec   1px hairlines
+ *   line-soft   #f6f9fc   row separators inside dense panels
+ *   surface     #ffffff   panel background
+ *   surface-2   #f7fafc   subtle nested surfaces
+ *   accent      #11ac35   Pro accent (Stripe purple)
+ *   accent-pale #f0fdf4   accent surface tint
+ *   green       #00875a   "savings" callout
+ *   green-pale  #ecfdf5
+ */
+
+.hp-plan-wrap,
+.hp-page-wrap {
+	max-width: 880px;
+	padding-top: 16px;
+	color: #101318;
+	/* Inter — same typeface + OpenType features as the merchant portal. */
+	font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+	font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+/* WordPress admin sets fonts on these elements directly, so inherit explicitly. */
+.hp-plan-wrap h1, .hp-plan-wrap h2, .hp-plan-wrap h3, .hp-plan-wrap p,
+.hp-plan-wrap a, .hp-plan-wrap span, .hp-plan-wrap strong, .hp-plan-wrap label,
+.hp-plan-wrap button, .hp-plan-wrap input, .hp-plan-wrap select, .hp-plan-wrap textarea,
+.hp-plan-wrap table, .hp-plan-wrap dt, .hp-plan-wrap dd, .hp-plan-wrap th, .hp-plan-wrap td,
+.hp-page-wrap h1, .hp-page-wrap h2, .hp-page-wrap h3, .hp-page-wrap p,
+.hp-page-wrap a, .hp-page-wrap span, .hp-page-wrap strong, .hp-page-wrap label,
+.hp-page-wrap button, .hp-page-wrap input, .hp-page-wrap select, .hp-page-wrap textarea,
+.hp-page-wrap table, .hp-page-wrap dt, .hp-page-wrap dd, .hp-page-wrap th, .hp-page-wrap td {
+	font-family: inherit;
+}
+/* Keep monospace where we want it (URLs, code, swatches). */
+.hp-plan-wrap code, .hp-plan-wrap pre, .hp-page-wrap code, .hp-page-wrap pre,
+.hp-url, .hp-swatch, .hp-code, .hp-preview__url {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.hp-spp__brand-placeholder { color: #9aa1ab; font-weight: 500; }
+
+/* ── Setup wizard ─────────────────────────────────────────────────────── */
+/* ════ Setup wizard — fullscreen SaaS onboarding ═══════════════════════════ */
+.hp-wizard {
+	font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+	font-feature-settings: 'cv02','cv03','cv04','cv11';
+	-webkit-font-smoothing: antialiased;
+	color: #101318;
+	margin: -10px -20px 0 -20px; /* bleed over WP admin padding */
+	min-height: calc(100vh - 32px);
+	background:
+		radial-gradient(110% 70% at 50% 0%, rgba(17,172,53,.06), transparent 62%),
+		#fff;
+}
+body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
+
+/* Top bar: brand left, quiet skip right */
+.hp-wizard__top {
+	display: flex; align-items: center; justify-content: space-between;
+	padding: 14px 28px;
+}
+.hp-wizard__brand { display: inline-flex; align-items: center; gap: 10px; }
+.hp-wizard__logo { display: block; width: 26px; height: 26px; }
+.hp-wizard__mark { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; color: #101318; }
+.hp-wizard__skip {
+	color: #6b7280; text-decoration: none; font-size: 13px; font-weight: 500;
+	padding: 6px 12px; border-radius: 8px;
+	transition: background .12s ease, color .12s ease;
+}
+.hp-wizard__skip:hover { background: rgba(16,19,24,.05); color: #101318; }
+
+/* Centered column */
+.hp-wizard__body { max-width: 600px; margin: 0 auto; padding: 64px 24px 90px; }
+.hp-wizard__head { text-align: center; margin-bottom: 44px; }
+.hp-wizard__title { margin: 0 0 10px; font-size: 38px; font-weight: 750; letter-spacing: -0.03em; line-height: 1.08; }
+.hp-wizard__lede { margin: 0 0 26px; font-size: 15.5px; color: #6b7280; }
+
+/* Segmented step progress */
+.hp-wizard__progress { display: inline-flex; gap: 6px; }
+.hp-wizard__seg {
+	width: 40px; height: 4px; border-radius: 999px; background: #e6e8ec;
+	transition: background .25s ease;
+}
+.hp-wizard__seg.is-on { background: #11ac35; }
+.hp-wizard__progress-label {
+	margin: 8px 0 0; font-size: 11.5px; font-weight: 600; color: #9aa1ab;
+	text-transform: uppercase; letter-spacing: .06em;
+}
+
+/* Timeline: markers on a vertical rail; only the ACTIVE step gets a card */
+.hp-wizard__steps { list-style: none; margin: 0; padding: 0; }
+.hp-wstep {
+	position: relative;
+	display: grid;
+	grid-template-columns: 34px 1fr;
+	gap: 18px;
+	padding: 0 0 30px;
+}
+.hp-wstep:last-child { padding-bottom: 0; }
+.hp-wstep::before { /* connecting rail */
+	content: "";
+	position: absolute;
+	left: 16px; top: 38px; bottom: 4px;
+	width: 2px; border-radius: 2px;
+	background: #eef0f3;
+}
+.hp-wstep:last-child::before { display: none; }
+.hp-wstep.is-done::before { background: #bbf7d0; }
+
+.hp-wstep__check {
+	position: relative; z-index: 1;
+	width: 34px; height: 34px;
+	display: inline-flex; align-items: center; justify-content: center;
+	border-radius: 50%;
+	background: #fff; color: #9aa1ab;
+	border: 1.5px solid #d7dbe0;
+	font-weight: 700; font-size: 14px;
+}
+.hp-wstep.is-active .hp-wstep__check { background: #11ac35; border-color: #11ac35; color: #fff; box-shadow: 0 0 0 5px rgba(17,172,53,.12); }
+.hp-wstep.is-done .hp-wstep__check { background: #dcfce7; border-color: #bbf7d0; color: #166534; }
+
+.hp-wstep__body { padding-top: 5px; min-width: 0; }
+.hp-wstep__body strong { display: block; font-size: 15.5px; font-weight: 650; letter-spacing: -0.01em; margin-bottom: 3px; }
+.hp-wstep__body p { margin: 0; color: #6b7280; font-size: 13.5px; line-height: 1.55; }
+.hp-wstep__body .hp-link { display: inline-block; margin-top: 10px; font-size: 13px; font-weight: 600; text-decoration: none; }
+
+/* Active step: lift its content into a soft card */
+.hp-wstep.is-active .hp-wstep__body {
+	background: #fff;
+	border: 1px solid #e6e8ec;
+	border-radius: 14px;
+	box-shadow: 0 1px 2px rgba(16,19,24,.04), 0 12px 32px -18px rgba(16,19,24,.18);
+	padding: 18px 20px 16px;
+	margin-top: -6px;
+}
+.hp-wstep.is-pending .hp-wstep__body { opacity: .62; }
+.hp-wstep.is-done .hp-wstep__body strong { color: #374151; }
+
+.hp-wstep__cta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; }
+.hp-wstep__ok { display: inline-block; margin-top: 10px; color: #15803d; font-weight: 650; font-size: 13px; }
+.hp-wstep__signup { margin: 12px 0 0 !important; font-size: 12.5px; color: #6b7280; }
+.hp-wstep__signup a { color: #11ac35; font-weight: 600; text-decoration: none; }
+.hp-wstep__signup a:hover { text-decoration: underline; }
+
+/* Foot: quiet escape hatch until everything is done */
+.hp-wizard__foot { margin-top: 40px; text-align: center; }
+.hp-wizard__later {
+	color: #6b7280; font-size: 13px; font-weight: 500; text-decoration: none;
+	padding: 8px 14px; border-radius: 8px;
+	transition: background .12s ease, color .12s ease;
+}
+.hp-wizard__later:hover { background: rgba(16,19,24,.05); color: #101318; }
+
+/* Entrance: gentle staggered rise (motion-safe) */
+@media (prefers-reduced-motion: no-preference) {
+	.hp-wizard__head, .hp-wstep, .hp-wizard__foot {
+		animation: hpWizEnter .5s cubic-bezier(.23,1,.32,1) both;
+	}
+	.hp-wstep:nth-child(1) { animation-delay: .06s; }
+	.hp-wstep:nth-child(2) { animation-delay: .12s; }
+	.hp-wstep:nth-child(3) { animation-delay: .18s; }
+	.hp-wizard__foot { animation-delay: .26s; }
+}
+@keyframes hpWizEnter {
+	from { opacity: 0; transform: translateY(10px); }
+	to { opacity: 1; transform: none; }
+}
+
+/* ── Settings: connect hero (simplified) ──────────────────────────────── */
+.hp-onboard {
+	background: #fff;
+	border: 1px solid #e4e7ec;
+	border-radius: 12px;
+	padding: 28px 30px;
+	margin: 18px 0 28px;
+	max-width: 620px;
+}
+.hp-onboard__title { margin: 0 0 8px; font-size: 20px; font-weight: 600; letter-spacing: -0.015em; color: #101318; }
+.hp-onboard__lede  { margin: 0 0 20px; font-size: 14px; line-height: 1.55; color: #6b7280; max-width: 52ch; }
+.hp-onboard__cta   { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.hp-onboard__manual { margin: 18px 0 0; font-size: 12px; color: #9aa1ab; }
+.hp-onboard__manual strong { color: #6b7280; }
+
+/* Inline "active" line in the webhook section. */
+.hp-inline-ok { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #15803d; margin: 0; }
+
+/* ── Settings: get-the-app section ────────────────────────────────────── */
+.hp-app {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 24px;
+	flex-wrap: wrap;
+}
+.hp-app__copy strong { display: block; font-size: 14px; color: #101318; margin-bottom: 2px; }
+.hp-app__copy p { margin: 0; }
+.hp-app__badges { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.hp-store {
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+	padding: 8px 14px;
+	min-width: 150px;
+	background: #101318;
+	border: 1px solid #101318;
+	border-radius: 9px;
+	color: #fff;
+	text-decoration: none;
+	transition: background-color 120ms ease;
+}
+.hp-store:hover { background: #20242c; color: #fff; }
+.hp-store__icon { display: inline-flex; width: 22px; height: 22px; flex-shrink: 0; }
+.hp-store__icon svg { width: 100%; height: 100%; }
+.hp-store__text { display: flex; flex-direction: column; line-height: 1.15; }
+.hp-store__text small { font-size: 9px; letter-spacing: 0.04em; opacity: 0.85; text-transform: uppercase; }
+.hp-store__text strong { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.hp-page-wrap.hp-settings-wrap { max-width: 960px; }
+/* Dashboard has 4-up KPI rows + a wide chart — let it breathe on big screens. */
+.hp-page-wrap.hp-dash-wrap { max-width: 1180px; }
+
+/* ── Not-connected focused state (replaces the green slop banner) ──────── */
+.hp-connect {
+	max-width: 560px;
+	margin: 8px 0 40px;
+	padding: 32px 32px 36px;
+	background: #fff;
+	border: 1px solid #e4e7ec;
+	border-radius: 12px;
+}
+.hp-connect__status {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #6b7280;
+	letter-spacing: 0.02em;
+	margin-bottom: 16px;
+}
+.hp-connect__title {
+	margin: 0 0 10px;
+	font-size: 22px;
+	font-weight: 600;
+	letter-spacing: -0.015em;
+	line-height: 1.2;
+	color: #101318;
+	max-width: 22ch;
+}
+.hp-connect__lede {
+	margin: 0 0 24px;
+	font-size: 14px;
+	line-height: 1.55;
+	color: #6b7280;
+	max-width: 52ch;
+}
+.hp-connect__cta {
+	display: flex;
+	align-items: center;
+	gap: 18px;
+	flex-wrap: wrap;
+}
+
+/* Standalone callout (e.g. the Pro nudge on the dashboard) needs bottom room. */
+.hp-callout--bar { margin: 0 0 32px; }
+
+/* Chart empty state — no more flat-line-on-white. */
+.hp-chart-empty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 120px;
+	color: #94a3b8;
+	font-size: 13px;
+}
+
+.hp-page-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding-bottom: 16px;
+	margin-bottom: 24px;
+	border-bottom: 1px solid #e4e7ec;
+}
+.hp-page-head__title {
+	margin: 0;
+	font-size: 22px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	color: #101318;
+}
+.hp-page-head__actions {
+	display: flex;
+	gap: 16px;
+	align-items: center;
+}
+.hp-page-head__actions button.hp-link {
+	background: none;
+	border: 0;
+	padding: 0;
+	cursor: pointer;
+	font-family: inherit;
+	font-size: 13px;
+}
+
+/* ── Add a metric "sub" line under the value for the dashboard KPIs. ──── */
+.hp-metric__sub { margin-top: 4px; font-size: 12px; color: #6b7280; }
+
+/* ── Chart panel ──────────────────────────────────────────────────────── */
+.hp-chart-panel { padding: 20px 24px 16px; }
+.hp-chart-panel .handypay-spark { width: 100%; height: 140px; display: block; }
+
+/* ── Dashboard two-up grid ─────────────────────────────────────────────── */
+.hp-dash-grid {
+	display: grid;
+	grid-template-columns: 2fr 1fr;
+	gap: 24px;
+	margin-bottom: 32px;
+}
+@media (max-width: 900px) { .hp-dash-grid { grid-template-columns: 1fr; } }
+.hp-dash-grid .hp-section { margin-bottom: 0; }
+
+/* ── Row list (recent payments) ────────────────────────────────────────── */
+.hp-panel--list { padding: 4px 24px; }
+.hp-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 14px 0;
+	border-bottom: 1px solid #f6f9fc;
+}
+.hp-row:last-child { border-bottom: 0; }
+.hp-row__lead { flex: 1; min-width: 0; }
+.hp-row__title { font-size: 14px; font-weight: 600; color: #101318; }
+.hp-row__sub   { font-size: 12px; color: #6b7280; margin-top: 2px; }
+.hp-row__trail { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.hp-row__amount { font-size: 14px; font-weight: 600; color: #101318; font-variant-numeric: tabular-nums; }
+
+/* Status pill — green / amber / red lineage, no shouting. */
+.hp-status-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 8px;
+	border-radius: 4px;
+	background: #f1f5f9;
+	color: #475569;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+}
+.hp-status-pill--paid     { background: #ecfdf5; color: #0b8e2a; }
+.hp-status-pill--pending  { background: #fef9c3; color: #854d0e; }
+.hp-status-pill--failed   { background: #fee2e2; color: #991b1b; }
+.hp-status-pill--expired  { background: #e5e7eb; color: #374151; }
+.hp-status-pill--refunded { background: #ede9fe; color: #5b21b6; }
+.hp-status-pill--disputed { background: #ffedd5; color: #9a3412; }
+
+/* ── Breakdown ────────────────────────────────────────────────────────── */
+.hp-breakdown { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.hp-breakdown__row {
+	display: grid;
+	grid-template-columns: 80px 1fr 28px;
+	align-items: center;
+	gap: 12px;
+}
+.hp-breakdown__name { font-size: 12px; color: #425466; text-transform: capitalize; }
+.hp-breakdown__bar  { height: 6px; background: #f1f5f9; border-radius: 999px; overflow: hidden; }
+.hp-breakdown__bar > span { display: block; height: 100%; background: #11ac35; border-radius: 999px; }
+.hp-breakdown__num  { font-size: 13px; font-weight: 600; color: #101318; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ── Quick links grid ──────────────────────────────────────────────────── */
+.hp-quicklinks {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 8px;
+	padding: 16px;
+}
+.hp-quicklink {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 12px 14px;
+	background: #f7fafc;
+	border-radius: 6px;
+	color: #101318;
+	text-decoration: none;
+	font-size: 13px;
+	font-weight: 500;
+	transition: background-color 120ms ease;
+}
+.hp-quicklink:hover { background: #eef2f7; color: #101318; }
+
+/* ── Settings page additions ──────────────────────────────────────────── */
+.hp-conn {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 12px 16px;
+	margin: 18px 0;
+	background: #fff;
+	border: 1px solid #e4e7ec;
+	border-radius: 8px;
+	font-size: 13px;
+	color: #425466;
+}
+.hp-conn strong { color: #101318; font-weight: 600; }
+.hp-conn--ok    { background: #ecfdf5; border-color: #bbf7d0; }
+.hp-conn--err   { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.hp-conn--err strong { color: #991b1b; }
+
+/* WP Settings API output, restyled to feel like the rest of our pages. */
+.hp-settings-form > h2 {
+	margin: 32px 0 12px;
+	font-size: 15px;
+	font-weight: 600;
+	color: #101318;
+	letter-spacing: -0.005em;
+}
+.hp-settings-form > p {
+	max-width: 60ch;
+	color: #6b7280;
+	font-size: 13px;
+	margin: 0 0 12px;
+}
+.hp-settings-form .form-table {
+	margin-top: 0;
+	margin-bottom: 24px;
+	background: #fff;
+	border: 1px solid #e4e7ec;
+	border-radius: 8px;
+	/* NB: padding on a <table> is unreliable — inset via the cells below. */
+}
+.hp-settings-form .form-table tr { border-bottom: 1px solid #f6f9fc; }
+.hp-settings-form .form-table tr:last-child { border-bottom: 0; }
+.hp-settings-form .form-table th {
+	width: 220px;
+	padding: 16px 24px 16px 24px; /* left inset = card padding */
+	color: #425466;
+	font-weight: 500;
+	font-size: 13px;
+	vertical-align: middle;
+}
+.hp-settings-form .form-table td { padding: 16px 24px 16px 0; font-size: 13px; }
+.hp-settings-form .form-table .description {
+	color: #6b7280;
+	font-size: 12px;
+	margin-top: 4px;
+}
+.hp-settings-form input[type="text"],
+.hp-settings-form input[type="url"],
+.hp-settings-form input[type="email"],
+.hp-settings-form input[type="number"],
+.hp-settings-form input[type="password"],
+.hp-settings-form select,
+.hp-settings-form textarea {
+	font-family: inherit;
+	font-size: 13px;
+	border-color: #e4e7ec;
+	border-radius: 6px;
+	padding: 8px 12px;
+	box-shadow: 0 1px 2px rgba(10, 37, 64, 0.03);
+}
+.hp-settings-form input:focus,
+.hp-settings-form select:focus,
+.hp-settings-form textarea:focus {
+	border-color: #11ac35;
+	box-shadow: 0 0 0 3px rgba(17, 172, 53, 0.15);
+	outline: none;
+}
+.hp-settings-form .submit { padding: 20px 0 0; }
+.hp-settings-form .submit .button-primary {
+	background: #11ac35 !important;
+	border-color: #11ac35 !important;
+	color: #fff !important;
+	border-radius: 6px !important;
+	padding: 8px 16px !important;
+	font-weight: 500 !important;
+	box-shadow: 0 1px 2px rgba(17, 172, 53, 0.15) !important;
+}
+.hp-settings-form .submit .button-primary:hover {
+	background: #0b8e2a !important;
+	border-color: #0b8e2a !important;
+}
+
+/* Inline shortcode-reference panel additions. */
+.hp-code {
+	margin: 0;
+	padding: 12px 14px;
+	background: #f7fafc;
+	border: 1px solid #e4e7ec;
+	border-radius: 6px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 12px;
+	color: #101318;
+	overflow-x: auto;
+}
+.hp-code code { background: transparent; padding: 0; }
+
+.hp-link {
+	color: #11ac35;
+	text-decoration: none;
+	font-size: 13px;
+	font-weight: 500;
+}
+.hp-link:hover { color: #0b8e2a; text-decoration: underline; }
+.hp-link:focus { color: #0b8e2a; }
+
+/* ── Section / panel scaffolding ───────────────────────────────────────── */
+
+.hp-section { margin-bottom: 32px; }
+.hp-section__head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	margin-bottom: 12px;
+}
+.hp-section__title {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 600;
+	color: #101318;
+	letter-spacing: -0.005em;
+}
+.hp-section__meta { font-size: 13px; }
+
+.hp-panel {
+	background: #fff;
+	border: 1px solid #e4e7ec;
+	border-radius: 8px;
+	padding: 20px 24px;
+}
+
+.hp-muted { color: #6b7280; font-size: 13px; }
+
+/* ── Current plan row ──────────────────────────────────────────────────── */
+
+.hp-plan-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding-bottom: 16px;
+	border-bottom: 1px solid #f6f9fc;
+	margin-bottom: 16px;
+}
+.hp-plan-row__name {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: 15px;
+}
+.hp-plan-row__name strong { color: #101318; font-weight: 600; }
+.hp-plan-row__price {
+	font-size: 14px;
+	color: #425466;
+	font-variant-numeric: tabular-nums;
+}
+
+.hp-status-dot {
+	display: inline-block;
+	width: 8px; height: 8px;
+	border-radius: 50%;
+	background: #cbd5e1;
+}
+.hp-status-dot--on  { background: #00875a; box-shadow: 0 0 0 3px rgba(0,135,90,0.15); }
+.hp-status-dot--off { background: #6b7280; }
+
+.hp-tag-quiet {
+	font-size: 12px;
+	font-weight: 500;
+	color: #6b7280;
+	padding: 2px 8px;
+	background: #f6f9fc;
+	border-radius: 4px;
+}
+
+.hp-key-value {
+	display: grid;
+	grid-template-columns: minmax(180px, max-content) 1fr;
+	gap: 8px 32px;
+	margin: 0;
+	font-size: 13px;
+}
+.hp-key-value dt { color: #6b7280; font-weight: 500; }
+.hp-key-value dd { margin: 0; color: #101318; font-variant-numeric: tabular-nums; }
+
+/* ── Metric strip ──────────────────────────────────────────────────────── */
+
+.hp-panel--metric {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 0;
+	padding: 0;
+	overflow: hidden;
+}
+@media (max-width: 720px) { .hp-panel--metric { grid-template-columns: repeat(2, 1fr); } }
+
+.hp-metric {
+	padding: 18px 22px;
+	border-right: 1px solid #e4e7ec;
+}
+.hp-metric:last-child { border-right: 0; }
+@media (max-width: 720px) {
+	.hp-metric:nth-child(2n) { border-right: 0; }
+	.hp-metric:nth-child(-n+2) { border-bottom: 1px solid #e4e7ec; }
+}
+.hp-metric__label {
+	font-size: 12px;
+	font-weight: 500;
+	color: #6b7280;
+	letter-spacing: 0.01em;
+	margin-bottom: 6px;
+}
+.hp-metric__value {
+	font-size: 22px;
+	font-weight: 600;
+	letter-spacing: -0.015em;
+	color: #101318;
+	font-variant-numeric: tabular-nums;
+}
+
+/* ── Savings callout ───────────────────────────────────────────────────── */
+
+.hp-callout {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 24px;
+	margin-top: 12px;
+	padding: 18px 22px;
+	background: #f0fdf4;
+	border: 1px solid #bbf7d0;
+	border-radius: 8px;
+}
+@media (max-width: 720px) {
+	.hp-callout { flex-direction: column; align-items: stretch; gap: 12px; }
+}
+.hp-callout__body { flex: 1; min-width: 0; }
+.hp-callout__line {
+	margin: 0;
+	font-size: 14px;
+	color: #101318;
+	line-height: 1.5;
+}
+.hp-callout__line strong { color: #101318; font-weight: 700; }
+.hp-callout__sub {
+	margin: 4px 0 0;
+	font-size: 12px;
+	color: #6b7280;
+	line-height: 1.55;
+}
+.hp-callout__dismiss {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	margin-left: -8px;
+	border-radius: 7px;
+	color: #6b7280;
+	font-size: 20px;
+	line-height: 1;
+	text-decoration: none;
+	transition: background .12s ease, color .12s ease;
+}
+.hp-callout__dismiss:hover { background: rgba(16,19,24,.06); color: #101318; }
+@media (max-width: 720px) {
+	.hp-callout { position: relative; }
+	.hp-callout__dismiss { position: absolute; top: 10px; right: 10px; margin: 0; }
+}
+
+.hp-panel--empty { padding: 28px 24px; }
+.hp-panel--empty p:first-child { margin: 0 0 4px; font-size: 14px; font-weight: 500; color: #101318; }
+.hp-panel--empty p:last-child  { margin: 0; max-width: 60ch; }
+
+/* ── Compare plans table ───────────────────────────────────────────────── */
+
+.hp-compare {
+	width: 100%;
+	background: #fff;
+	border: 1px solid #e4e7ec;
+	border-radius: 8px;
+	border-collapse: separate;
+	border-spacing: 0;
+	overflow: hidden;
+	font-size: 13px;
+}
+.hp-compare th,
+.hp-compare td {
+	padding: 14px 20px;
+	text-align: left;
+	vertical-align: middle;
+	border-bottom: 1px solid #f6f9fc;
+}
+.hp-compare thead th {
+	font-size: 11px;
+	font-weight: 600;
+	color: #6b7280;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	background: #f7fafc;
+}
+.hp-compare tbody th {
+	font-weight: 500;
+	color: #425466;
+	width: 40%;
+}
+.hp-compare tbody td { color: #101318; font-variant-numeric: tabular-nums; }
+.hp-compare__no { color: #cbd5e1; }
+.hp-compare__pro {
+	background: #f7fef9;
+	color: #101318;
+	font-weight: 500;
+}
+.hp-compare__pro svg { color: #11ac35; vertical-align: -2px; }
+.hp-compare__price-row th,
+.hp-compare__price-row td { padding-top: 18px; padding-bottom: 18px; border-bottom: 0; }
+.hp-compare__price-row .hp-compare__pro strong { font-size: 16px; }
+.hp-compare tfoot td { padding: 16px 20px; border-bottom: 0; background: #f7fef9; }
+
+/* ── Buttons ───────────────────────────────────────────────────────────── */
+
+.hp-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 16px;
+	border-radius: 6px;
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.3;
+	text-decoration: none;
+	border: 1px solid transparent;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+.hp-btn--primary {
+	background: #11ac35;
+	color: #fff;
+	border-color: #11ac35;
+	box-shadow: 0 1px 2px rgba(17, 172, 53, 0.18);
+}
+.hp-btn--primary:hover  { background: #0b8e2a; border-color: #0b8e2a; color: #fff; }
+.hp-btn--primary:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 3px rgba(17, 172, 53, 0.3);
+}
+
+/* ── Payment-page preview ─────────────────────────────────────────────── *
+ * Mirrors class-handypay-link-page.php exactly. Same DOM structure, same
+ * radial gradient bg, same card shadow. What the merchant sees here is
+ * pixel-close to what the customer sees on /handypay/pay/<slug>.
+ */
+
+/* Two-up: payment preview (left) + brand elements panel (right). */
+.hp-paypage {
+	display: grid;
+	grid-template-columns: 1.5fr 1fr;
+	gap: 0;
+	border: 1px solid #e4e7ec;
+	border-radius: 12px;
+	overflow: hidden;
+}
+@media (max-width: 860px) { .hp-paypage { grid-template-columns: 1fr; } }
+
+.hp-paypage__preview {
+	display: flex;
+	align-items: flex-start;
+	justify-content: center;
+	padding: 36px 28px;
+	background:
+		radial-gradient(ellipse at top, rgba(17, 172, 53, 0.04), transparent 60%),
+		#f6f7f9;
+}
+
+/* Brand-elements panel — the floating "card" from the Assembled reference,
+   rebuilt with HandyPay's data. */
+.hp-brand-elements {
+	padding: 28px 26px;
+	background: #fff;
+	border-left: 1px solid #e4e7ec;
+}
+@media (max-width: 860px) {
+	.hp-brand-elements { border-left: 0; border-top: 1px solid #e4e7ec; }
+}
+.hp-brand-elements__title { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: #101318; }
+.hp-brand-elements__sub   { margin: 0 0 20px; font-size: 12px; color: #6b7280; line-height: 1.5; max-width: 34ch; }
+
+.hp-brand-elements__list { display: flex; flex-direction: column; }
+.hp-brand-el {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 14px 0;
+	border-top: 1px solid #f1f5f9;
+}
+.hp-brand-el:first-child { border-top: 0; }
+.hp-brand-el__key { font-size: 13px; color: #425466; }
+
+.hp-brand-el__icon {
+	width: 36px; height: 36px;
+	border-radius: 50%;
+	display: inline-flex;
+	align-items: center; justify-content: center;
+	object-fit: cover;
+}
+.hp-brand-el__icon--mono { color: #fff; font-weight: 700; font-size: 15px; }
+
+.hp-brand-el__logo {
+	display: inline-flex;
+	align-items: center;
+	padding: 6px 12px;
+	border: 1px solid #e4e7ec;
+	border-radius: 8px;
+	background: #fff;
+	max-width: 160px;
+}
+.hp-brand-el__logo img { display: block; max-height: 20px; max-width: 130px; height: auto; }
+.hp-brand-el__sitename { font-size: 13px; font-weight: 600; color: #101318; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hp-brand-el__add {
+	display: inline-flex;
+	align-items: center;
+	padding: 6px 12px;
+	border: 1px dashed #cbd5e1;
+	border-radius: 8px;
+	font-size: 12px;
+	font-weight: 500;
+	color: #11ac35;
+	text-decoration: none;
+	transition: border-color 120ms ease, background-color 120ms ease;
+}
+.hp-brand-el__add:hover { border-color: #11ac35; background: #f0fdf4; color: #0b8e2a; }
+
+.hp-swatch {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 10px 4px 4px;
+	border: 1px solid #e4e7ec;
+	border-radius: 6px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 11px;
+	color: #425466;
+	background: #fff;
+}
+.hp-swatch > span {
+	width: 22px; height: 22px;
+	border-radius: 4px;
+	box-shadow: inset 0 0 0 1px rgba(10,37,64,0.08);
+}
+
+.hp-brand-elements__edit {
+	display: inline-block;
+	margin-top: 18px;
+	font-size: 12px;
+	font-weight: 500;
+	color: #11ac35;
+	text-decoration: none;
+}
+.hp-brand-elements__edit:hover { color: #0b8e2a; text-decoration: underline; }
+
+/* ── Stripe-hosted checkout replica (.hp-spp) ─────────────────────────── *
+ * Exact replica of the page the customer lands on after "Pay with HandyPay".
+ * Branding vars map to Stripe's connected-account branding model.
+ */
+.hp-spp {
+	--hp-bg:       #ffffff;
+	--hp-card:     #ffffff;
+	--hp-text:     #101318;
+	--hp-btn-bg:   #11ac35;
+	--hp-btn-text: #ffffff;
+
+	width: 100%;
+	max-width: 360px;
+	color: var(--hp-text);
+}
+
+.hp-spp__brand {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin: 4px 0 22px;
+}
+.hp-spp__icon {
+	width: 38px; height: 38px;
+	border-radius: 50%;
+	overflow: hidden;
+	display: inline-flex;
+	align-items: center; justify-content: center;
+	flex-shrink: 0;
+}
+.hp-spp__icon img { width: 100%; height: 100%; object-fit: cover; }
+.hp-spp__icon-mono {
+	width: 100%; height: 100%;
+	display: inline-flex; align-items: center; justify-content: center;
+	color: #fff; font-weight: 700; font-size: 16px;
+}
+.hp-spp__merchant { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; color: var(--hp-text); }
+.hp-spp__merchant img { display: block; }
+
+.hp-spp__card {
+	background: var(--hp-card);
+	border-radius: 12px;
+	padding: 22px 24px;
+	margin-bottom: 18px;
+	box-shadow: 0 0 0 1px rgba(10,37,64,0.05), 0 2px 5px -1px rgba(10,37,64,0.06), 0 1px 3px -1px rgba(10,37,64,0.04);
+}
+
+.hp-spp__amount-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.hp-spp__amount { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; color: var(--hp-text); }
+.hp-spp__due { margin-top: 6px; font-size: 13px; color: #6b7280; }
+.hp-spp__pdf {
+	display: inline-flex; align-items: center; gap: 4px;
+	padding: 5px 10px;
+	background: #f3f4f6;
+	border-radius: 7px;
+	font-size: 12px;
+	font-weight: 500;
+	color: #374151;
+	white-space: nowrap;
+}
+
+.hp-spp__meta { margin: 20px 0 0; display: grid; gap: 8px; }
+.hp-spp__meta > div { display: grid; grid-template-columns: 70px 1fr; gap: 12px; font-size: 13px; }
+.hp-spp__meta dt { color: #6b7280; margin: 0; }
+.hp-spp__meta dd { margin: 0; color: var(--hp-text); }
+
+.hp-spp__details {
+	margin-top: 18px;
+	padding-top: 16px;
+	border-top: 1px solid #eceef1;
+	font-size: 13px;
+	color: #6b7280;
+}
+
+.hp-spp__paytitle { margin: 0 0 16px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--hp-text); }
+.hp-spp__label { display: block; font-size: 13px; font-weight: 500; color: #374151; margin-bottom: 6px; }
+
+.hp-spp__field {
+	display: flex; align-items: center; justify-content: space-between; gap: 8px;
+	padding: 10px 12px;
+	border: 1px solid #d6dae0;
+	background: #fff;
+	min-height: 40px;
+	box-sizing: border-box;
+}
+.hp-spp__field--card { border-radius: 7px 7px 0 0; }
+.hp-spp__field-row { display: grid; grid-template-columns: 1fr 1fr; }
+.hp-spp__field-row .hp-spp__field:first-child { border-radius: 0 0 0 7px; border-top: 0; }
+.hp-spp__field-row .hp-spp__field:last-child  { border-radius: 0 0 7px 0; border-top: 0; border-left: 0; }
+.hp-spp__placeholder { font-size: 14px; color: #9aa1ab; }
+.hp-spp__cvc { color: #c2c7cf; font-size: 14px; }
+
+.hp-spp__brands { display: inline-flex; gap: 3px; align-items: center; }
+.hp-spp__brand-badge {
+	display: inline-flex; align-items: center; justify-content: center;
+	min-width: 26px; height: 17px;
+	padding: 0 3px;
+	border: 1px solid #e4e7ec;
+	border-radius: 3px;
+	background: #fff;
+	font-size: 8px;
+	font-weight: 800;
+	letter-spacing: 0.02em;
+}
+.hp-spp__brand-mc { gap: 0; position: relative; }
+.hp-spp__brand-mc i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.hp-spp__brand-mc i:first-child { background: #eb001b; }
+.hp-spp__brand-mc i:last-child { background: #f79e1b; margin-left: -4px; mix-blend-mode: multiply; }
+
+.hp-spp__pay {
+	display: block; width: 100%;
+	margin-top: 22px;
+	padding: 12px 16px;
+	min-height: 44px;
+	border: 0;
+	border-radius: 7px;
+	background: var(--hp-btn-bg);
+	color: var(--hp-btn-text);
+	font-family: inherit;
+	font-size: 15px;
+	font-weight: 600;
+	cursor: default;
+	transition: background-color 200ms ease;
+}
+
+.hp-spp__powered {
+	text-align: center;
+	font-size: 12px;
+	color: #9aa1ab;
+	margin-top: 6px;
+}
+.hp-spp__powered strong { color: #6b7280; font-weight: 700; }
+
+/* ── Branding form ─────────────────────────────────────────────────────── */
+
+.hp-branding {
+	background: #fff;
+	border: 1px solid #e4e7ec;
+	border-radius: 8px;
+	padding: 24px 28px;
+	transition: opacity 200ms ease;
+}
+.hp-branding.is-dimmed { opacity: 0.65; }
+.hp-branding.is-dimmed:hover { opacity: 1; }
+
+.hp-branding__head { margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid #f6f9fc; }
+.hp-branding__h {
+	margin: 0 0 4px;
+	font-size: 15px;
+	font-weight: 600;
+	color: #101318;
+}
+.hp-branding__note { margin: 0; font-size: 13px; color: #6b7280; max-width: 60ch; }
+
+.hp-branding .form-table { margin-top: 0; }
+.hp-branding .form-table th {
+	width: 180px;
+	padding: 12px 24px 12px 0;
+	color: #425466;
+	font-weight: 500;
+	font-size: 13px;
+	vertical-align: middle;
+}
+.hp-branding .form-table td { padding: 12px 0; font-size: 13px; }
+.hp-branding .form-table .description { color: #6b7280; font-size: 12px; margin-top: 4px; }
+
+.hp-branding input[type=text],
+.hp-branding input[type=url],
+.hp-branding input[type=email],
+.hp-branding input[type=number] {
+	font-family: inherit;
+	font-size: 13px;
+	border-color: #e4e7ec;
+	border-radius: 6px;
+	padding: 8px 12px;
+	box-shadow: 0 1px 2px rgba(10, 37, 64, 0.03);
+}
+.hp-branding input:focus {
+	border-color: #11ac35;
+	box-shadow: 0 0 0 3px rgba(17, 172, 53, 0.18);
+	outline: none;
+}
+
+.hp-branding p.submit {
+	padding-top: 18px;
+	margin-top: 18px;
+	border-top: 1px solid #f6f9fc;
+}
+.hp-branding p.submit .button-primary {
+	background: #11ac35 !important;
+	border-color: #11ac35 !important;
+	color: #fff !important;
+	box-shadow: 0 1px 2px rgba(17, 172, 53, 0.18) !important;
+}
+.hp-branding p.submit .button-primary:hover {
+	background: #0b8e2a !important;
+	border-color: #0b8e2a !important;
+}
+
+/* Dev override — disclosure, quiet. */
+
+.handypay-intro-card {
+	display: grid;
+	gap: 12px;
+	padding: 18px 22px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 12px;
+	margin: 18px 0;
+}
+.handypay-intro-card h2 { margin-top: 0; }
+.handypay-intro-card ul { margin: 0; padding-left: 20px; }
+.handypay-intro-card ul li { margin: 4px 0; }
+
+.handypay-row-actions { display: inline-flex; gap: 4px; margin-top: 4px; }
+
+/* ── Payment Links list ────────────────────────────────────────────────── */
+
+.handypay-empty-card {
+	background: #fff;
+	border: 1px dashed #cbd5e1;
+	border-radius: 12px;
+	padding: 36px;
+	text-align: center;
+	margin: 20px 0;
+}
+.handypay-empty-card h2 { margin-top: 0; }
+
+.handypay-url {
+	display: inline-block;
+	padding: 4px 8px;
+	background: #f1f5f9;
+	border-radius: 6px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 12px;
+	color: #0f172a;
+	margin-right: 6px;
+	max-width: 320px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	vertical-align: middle;
+}
+
+.handypay-pill {
+	display: inline-block;
+	padding: 2px 10px;
+	border-radius: 999px;
+	background: #e2e8f0;
+	color: #334155;
+	font-size: 12px;
+	font-weight: 600;
+}
+.handypay-pill--green { background: #dcfce7; color: #166534; }
+
+.handypay-status--used_up  { background: #e5e7eb; color: #374151; }
+.handypay-status--inactive { background: #fef2f2; color: #991b1b; }
+.handypay-status--active   { background: #dcfce7; color: #166534; }
+.handypay-status--expired  { background: #fef3c7; color: #92400e; }
+
+.handypay-link-form .form-table th { width: 220px; }
+
+/* ── Appearance editor: presets + preview ──────────────────────────────── */
+
+.handypay-presets {
+	display: inline-flex;
+	gap: 6px;
+}
+.handypay-preset { font-weight: 600; }
+
+.handypay-preview {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 24px;
+	background:
+		repeating-linear-gradient(45deg, #fff 0, #fff 10px, #f8fafc 10px, #f8fafc 20px);
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	max-width: 480px;
+}
+.handypay-preview .description { margin: 0; }
+
+/* ── Payments list status pills ────────────────────────────────────────── */
+
+.handypay-status {
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	background: #f1f5f9;
+	color: #475569;
+}
+
+.handypay-status--pending  { background: #fef9c3; color: #854d0e; }
+.handypay-status--paid     { background: #dcfce7; color: #166534; }
+.handypay-status--failed   { background: #fee2e2; color: #991b1b; }
+.handypay-status--expired  { background: #e5e7eb; color: #374151; }
+.handypay-status--refunded { background: #ede9fe; color: #5b21b6; }
+.handypay-status--disputed { background: #ffedd5; color: #9a3412; }
+
+/* ════ Fintech dashboard refinements ═══════════════════════════════════════ */
+
+/* Header: title + live chip + primary action */
+.hp-page-head__titles { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.hp-live-chip {
+	display: inline-flex; align-items: center; gap: 6px;
+	padding: 3px 10px; border-radius: 999px;
+	background: #ecfdf5; border: 1px solid #bbf7d0;
+	color: #0b8e2a; font-size: 11.5px; font-weight: 600; letter-spacing: .02em;
+}
+.hp-live-chip__dot { width: 7px; height: 7px; border-radius: 50%; background: #11ac35; }
+@media (prefers-reduced-motion: no-preference) {
+	.hp-live-chip__dot { animation: hpLivePulse 2.4s ease-in-out infinite; }
+}
+@keyframes hpLivePulse {
+	0%, 100% { opacity: 1; }
+	50% { opacity: .35; }
+}
+.hp-btn--head { min-height: 36px; padding: 0 14px; font-size: 13px; }
+.hp-page-head__actions { display: flex; align-items: center; gap: 16px; }
+
+/* Money typography: big tabular dollars, quiet cents + currency code */
+.hp-metric__value {
+	font-size: 28px; font-weight: 650; letter-spacing: -0.02em;
+	color: #101318; line-height: 1.1; margin: 6px 0 2px;
+	font-variant-numeric: tabular-nums lining-nums;
+}
+.hp-money__cents { font-size: .62em; font-weight: 600; color: #6b7280; }
+.hp-money__cur   { font-size: .42em; font-weight: 600; color: #9aa1ab; letter-spacing: .05em; vertical-align: 2px; }
+
+/* KPI sub-row: count + delta chip side by side */
+.hp-metric__sub { display: flex; align-items: center; gap: 8px; }
+.hp-delta {
+	display: inline-flex; align-items: center; gap: 3px;
+	padding: 1px 7px; border-radius: 999px;
+	font-size: 11px; font-weight: 650; line-height: 1.5;
+	font-variant-numeric: tabular-nums;
+}
+.hp-delta--up   { background: #ecfdf5; color: #0b8e2a; }
+.hp-delta--down { background: #fef2f2; color: #b91c1c; }
+.hp-delta--flat { background: #f3f4f6; color: #6b7280; }
+
+/* Chart panel: gross-volume header inside the panel (Stripe-style) */
+.hp-chart-head {
+	display: flex; align-items: flex-start; justify-content: space-between;
+	gap: 16px; padding: 2px 2px 16px;
+}
+.hp-chart-head__label {
+	font-size: 11.5px; font-weight: 600; color: #6b7280;
+	text-transform: uppercase; letter-spacing: .06em;
+}
+.hp-chart-head__value {
+	font-size: 24px; font-weight: 650; letter-spacing: -0.02em; color: #101318;
+	margin-top: 4px; font-variant-numeric: tabular-nums lining-nums;
+}
+.hp-chart-head__meta { font-size: 12.5px; color: #9aa1ab; white-space: nowrap; padding-top: 2px; }
+
+/* Status dots (match the pill palette) */
+.hp-dot {
+	display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+	margin-right: 7px; vertical-align: 0; background: #9aa1ab;
+}
+.hp-dot--paid     { background: #11ac35; }
+.hp-dot--pending  { background: #eab308; }
+.hp-dot--failed   { background: #dc2626; }
+.hp-dot--expired  { background: #9ca3af; }
+.hp-dot--refunded { background: #7c3aed; }
+.hp-dot--disputed { background: #ea580c; }
+
+/* Recent payments: row hover + tabular amounts with quiet currency */
+.hp-row { transition: background .12s ease; border-radius: 8px; }
+.hp-row:hover { background: #fafbfc; }
+
+/* In list rows the money is already small — keep cents full-size, code 10px. */
+.hp-row__amount .hp-money__cents { font-size: 1em; color: inherit; font-weight: inherit; }
+.hp-row__amount .hp-money__cur   { font-size: 10px; vertical-align: 0; }
+
+/* Not-connected chip (header) */
+.hp-live-chip--off { background: #f3f4f6; border-color: #e5e7eb; color: #6b7280; }
+.hp-live-chip--off .hp-live-chip__dot { background: #9ca3af; animation: none; }
+
+/* ════ Reports page ═══════════════════════════════════════════════════════ */
+.hp-page-head__sub { display: block; margin-top: 2px; font-size: 13px; color: #6b7280; font-weight: 500; }
+
+.hp-reports-range {
+	display: flex; align-items: center; justify-content: space-between;
+	flex-wrap: wrap; gap: 12px; margin: 4px 0 20px;
+}
+.hp-reports-range__presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.hp-chip {
+	display: inline-flex; align-items: center; padding: 6px 12px;
+	border: 1px solid #e6e8ec; border-radius: 999px;
+	background: #fff; color: #475569; text-decoration: none;
+	font-size: 12.5px; font-weight: 600; line-height: 1;
+	transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+.hp-chip:hover { background: rgba(16,19,24,.04); color: #101318; }
+.hp-chip.is-on { background: #11ac35; border-color: #11ac35; color: #fff; }
+.hp-reports-range__custom { display: flex; align-items: center; gap: 8px; }
+.hp-reports-range__custom input[type="date"] { min-height: 36px; }
+.hp-reports-range__dash { color: #9aa1ab; }
+
+.hp-metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.hp-dot-sep { color: #cbd2da; margin: 0 2px; }
+.hp-metric__refund { color: #b45309; }
+
+.hp-totals .hp-row, .hp-reports .hp-row { display: flex; align-items: center; justify-content: space-between; padding: 11px 16px; border-bottom: 1px solid #eef0f2; }
+.hp-totals .hp-row:last-child, .hp-reports .hp-panel .hp-row:last-child { border-bottom: 0; }
+.hp-row__main { display: inline-flex; align-items: center; gap: 9px; font-size: 13.5px; color: #101318; }
+.hp-row__meta { font-size: 13.5px; font-weight: 600; color: #101318; font-variant-numeric: tabular-nums; }
+.hp-table .hp-num, .hp-reports .hp-num { text-align: right; font-variant-numeric: tabular-nums; }
+.hp-reports .hp-table-wrap { padding: 0; overflow: hidden; }
