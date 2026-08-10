@@ -11,12 +11,34 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Handypay_Api_Client {
 
+	/**
+	 * Option that caches whether the merchant account is suspended (banned).
+	 * Set true when any API call returns the suspended gate (HTTP 403 +
+	 * error code "account_suspended"); set false on a successful verify().
+	 * Cached so the admin can reflect the state without an extra request per page.
+	 */
+	const SUSPENDED_OPTION = 'handypay_account_suspended';
+
 	private $base;
 	private $key;
 
 	public function __construct( $base = null, $key = null ) {
 		$this->base = rtrim( $base ?: Handypay_Settings::get( 'api_base', HANDYPAY_API_BASE_DEFAULT ), '/' );
 		$this->key  = $key ?: Handypay_Settings::get( 'api_key', '' );
+	}
+
+	/** Cached: true when the backend has reported this account as suspended. */
+	public static function is_suspended() {
+		return (bool) get_option( self::SUSPENDED_OPTION, false );
+	}
+
+	/** Update the cached suspended flag (only writes when the value changes). */
+	private static function set_suspended( $suspended ) {
+		$suspended = (bool) $suspended;
+		if ( self::is_suspended() === $suspended ) {
+			return;
+		}
+		update_option( self::SUSPENDED_OPTION, $suspended ? 1 : 0, false );
 	}
 
 	/** Whether the client is configured enough to attempt a call. */
@@ -60,6 +82,36 @@ class Handypay_Api_Client {
 	}
 
 	/**
+	 * POST /v1/subscription-sessions — hosted Checkout in subscription mode.
+	 * Recurring billing then runs entirely on HandyPay's rails (renewal
+	 * invoices, receipts, dunning, customer cancel links).
+	 *
+	 * @param array $args amount_cents, currency, interval (day|week|month|year),
+	 *                    interval_count?, name, quantity?, customer_email?,
+	 *                    success_url, cancel_url, metadata?
+	 * @return array|WP_Error  Decoded body on success ({ id, url, ... }).
+	 */
+	public function create_subscription_session( array $args ) {
+		$body = array(
+			'amount_cents'   => (int) $args['amount_cents'],
+			'currency'       => strtoupper( (string) $args['currency'] ),
+			'interval'       => (string) $args['interval'],
+			'interval_count' => max( 1, (int) ( $args['interval_count'] ?? 1 ) ),
+			'name'           => (string) $args['name'],
+			'quantity'       => max( 1, (int) ( $args['quantity'] ?? 1 ) ),
+			'success_url'    => $args['success_url'],
+			'cancel_url'     => $args['cancel_url'],
+			'metadata'       => $args['metadata'] ?? array(),
+		);
+
+		if ( ! empty( $args['customer_email'] ) ) {
+			$body['customer_email'] = (string) $args['customer_email'];
+		}
+
+		return $this->request( 'POST', '/v1/subscription-sessions', $body );
+	}
+
+	/**
 	 * POST /v1/payment-intents — create a PaymentIntent on the merchant's
 	 * connected account for embedded (Stripe Elements) checkout. Returns
 	 * { client_secret, publishable_key, stripe_account, payment_intent_id }.
@@ -97,6 +149,25 @@ class Handypay_Api_Client {
 	}
 
 	/**
+	 * GET /v1/webhook-endpoints — this account's registered endpoints.
+	 * Note: `secret` is only returned at registration, never here.
+	 *
+	 * @return array|WP_Error
+	 */
+	public function list_webhook_endpoints() {
+		return $this->request( 'GET', '/v1/webhook-endpoints' );
+	}
+
+	/**
+	 * DELETE /v1/webhook-endpoints/{id} — deactivate an endpoint.
+	 *
+	 * @return array|WP_Error
+	 */
+	public function delete_webhook_endpoint( $id ) {
+		return $this->request( 'DELETE', '/v1/webhook-endpoints/' . rawurlencode( (string) $id ) );
+	}
+
+	/**
 	 * POST /v1/refunds — refund a payment in full or in part. The backend
 	 * resolves the PaymentIntent / charge from the checkout session, so the
 	 * plugin only needs the session id (+ optional amount for a partial refund).
@@ -114,7 +185,10 @@ class Handypay_Api_Client {
 		if ( ! empty( $args['reason'] ) ) {
 			$body['reason'] = (string) $args['reason'];
 		}
-		return $this->request( 'POST', '/v1/refunds', $body );
+		// Caller-supplied key (derived from session+amount+prior state) makes
+		// duplicate submits replay the same refund instead of creating a new one.
+		$idempotency_key = ! empty( $args['idempotency_key'] ) ? (string) $args['idempotency_key'] : null;
+		return $this->request( 'POST', '/v1/refunds', $body, $idempotency_key );
 	}
 
 	/**
@@ -156,8 +230,18 @@ class Handypay_Api_Client {
 	}
 
 	/**
+	 * GET /v1/account — the connected account's state: payoutsEnabled,
+	 * chargesEnabled, detailsSubmitted, bankAccount, and (when the backend
+	 * exposes it) the merchant's HandyPay plan.
+	 *
+	 * @return array|WP_Error
+	 */
+	public function get_account() {
+		return $this->request( 'GET', '/v1/account' );
+	}
+
+	/**
 	 * Cheap connectivity check — succeeds iff the key is valid and the host is reachable.
-	 * TODO: replace with GET /v1/me once the backend exposes it (returns merchant identity).
 	 *
 	 * @return true|WP_Error  true on success, WP_Error with code/message on failure.
 	 */
@@ -167,14 +251,20 @@ class Handypay_Api_Client {
 		}
 		$resp = $this->request( 'GET', '/v1/products?limit=1' );
 		if ( is_wp_error( $resp ) ) {
+			// request() already refreshes the suspended flag when it sees the
+			// suspended gate; a non-suspended failure here doesn't tell us the
+			// account is fine, so leave the cached flag untouched in that case.
 			return $resp;
 		}
+		// A clean success means the account is in good standing — clear any
+		// stale suspended flag so the admin UI recovers without a page refresh.
+		self::set_suspended( false );
 		return true;
 	}
 
 	// ── Low-level ───────────────────────────────────────────────────────────
 
-	private function request( $method, $path, $body = null ) {
+	private function request( $method, $path, $body = null, $idempotency_key = null ) {
 		if ( ! $this->is_configured() ) {
 			return new WP_Error( 'handypay_not_configured', __( 'HandyPay API key or base URL is not configured.', 'handypay-payments') );
 		}
@@ -190,10 +280,11 @@ class Handypay_Api_Client {
 		);
 
 		// Idempotency-Key on mutating requests — same pattern Stripe uses on
-		// every POST. If a request times out and we retry, the backend returns
-		// the original response instead of creating a duplicate session.
+		// every POST. Callers pass a deterministic key when a duplicate submit
+		// must replay the original response (refunds); otherwise a fresh UUID
+		// covers transport-level retries.
 		if ( in_array( strtoupper( $method ), array( 'POST', 'PUT', 'DELETE' ), true ) ) {
-			$args['headers']['Idempotency-Key'] = wp_generate_uuid4();
+			$args['headers']['Idempotency-Key'] = $idempotency_key ? $idempotency_key : wp_generate_uuid4();
 		}
 
 		if ( null !== $body ) {
@@ -214,6 +305,17 @@ class Handypay_Api_Client {
 		$code    = wp_remote_retrieve_response_code( $response );
 		$raw     = wp_remote_retrieve_body( $response );
 		$decoded = json_decode( $raw, true );
+
+		// Banned-merchant gate: the API-key middleware returns HTTP 403 with the
+		// error code "account_suspended". Surface a distinct WP_Error and cache
+		// the state so the admin / checkout can react without re-querying.
+		$err_code = is_array( $decoded ) && isset( $decoded['error'] ) && is_array( $decoded['error'] ) && isset( $decoded['error']['code'] )
+			? (string) $decoded['error']['code']
+			: '';
+		if ( 403 === (int) $code && 'account_suspended' === $err_code ) {
+			self::set_suspended( true );
+			return self::suspended_error();
+		}
 
 		// HandyPay's response envelope: { success: bool, data?: ..., error?: { code, message } }.
 		if ( is_array( $decoded ) && array_key_exists( 'success', $decoded ) ) {
@@ -236,6 +338,15 @@ class Handypay_Api_Client {
 			'handypay_http_' . $code,
 			sprintf( /* translators: %d HTTP status */ __( 'HandyPay returned HTTP %d.', 'handypay-payments'), $code ),
 			array( 'status' => $code, 'body' => $raw )
+		);
+	}
+
+	/** The canonical WP_Error returned whenever the account is suspended. */
+	private static function suspended_error() {
+		return new WP_Error(
+			'handypay_suspended',
+			__( 'Your HandyPay account has been suspended. Please contact support@tryhandypay.com.', 'handypay-payments' ),
+			array( 'status' => 403 )
 		);
 	}
 }

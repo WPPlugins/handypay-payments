@@ -61,14 +61,10 @@ class Handypay_Elementor_Widget extends \Elementor\Widget_Base {
 			array(
 				'label'   => __( 'Currency', 'handypay-payments'),
 				'type'    => \Elementor\Controls_Manager::SELECT,
-				'default' => 'USD',
-				'options' => array(
-					'USD' => 'USD',
-					'JMD' => 'JMD',
-					'CAD' => 'CAD',
-					'EUR' => 'EUR',
-					'GBP' => 'GBP',
-					'TTD' => 'TTD',
+				'default' => Handypay_Db::primary_currency(),
+				'options' => array_combine(
+					Handypay_Settings::currency_codes(),
+					Handypay_Settings::currency_codes()
 				),
 			)
 		);

@@ -233,7 +233,9 @@ class Handypay_Fonts {
 
 	/** Build an @font-face block for a single custom font. */
 	public static function custom_font_face_css( array $row ) {
-		$family   = str_replace( "'", '', (string) $row['family'] );
+		// Family lands inside raw CSS: allow only characters a font name needs,
+		// so braces/semicolons can't break out of the declaration.
+		$family   = preg_replace( '/[^A-Za-z0-9 _-]/', '', (string) $row['family'] );
 		$file_url = esc_url( $row['file_url'] );
 		$weight   = (int) ( $row['weight'] ?? 400 );
 		$style    = $row['style'] ?? 'normal';

@@ -18,6 +18,54 @@ class Handypay_Settings {
 
 	const CONNECTION_TRANSIENT = 'handypay_connection_status';
 
+	/**
+	 * Bump this when webhook_events() changes. Sites whose stored revision is
+	 * older re-register their endpoint on the next admin page load, replacing a
+	 * subscription to stale event names with the current list.
+	 */
+	const WEBHOOK_EVENTS_REV        = 2;
+	const WEBHOOK_EVENTS_REV_OPTION = 'handypay_webhook_events_rev';
+
+	/** Currencies available across HandyPay's enabled merchant countries. */
+	public static function currencies() {
+		return array(
+			'USD' => 'USD - US Dollar',
+			'CAD' => 'CAD - Canadian Dollar',
+			'JMD' => 'JMD - Jamaican Dollar',
+			'TTD' => 'TTD - Trinidad & Tobago Dollar',
+			'XCD' => 'XCD - East Caribbean Dollar',
+			'BSD' => 'BSD - Bahamian Dollar',
+			'DOP' => 'DOP - Dominican Peso',
+			'GYD' => 'GYD - Guyanese Dollar',
+			'ZAR' => 'ZAR - South African Rand',
+			'EUR' => 'EUR - Euro',
+			'GBP' => 'GBP - Pound Sterling',
+			'AUD' => 'AUD - Australian Dollar',
+			'BBD' => 'BBD - Barbados Dollar',
+		);
+	}
+
+	public static function currency_codes() {
+		return array_keys( self::currencies() );
+	}
+
+	/** Country-aware symbol for display; the ISO code should remain visible nearby. */
+	public static function currency_symbol( $currency ) {
+		$symbols = array(
+			'USD' => '$', 'CAD' => 'CA$', 'JMD' => 'J$', 'TTD' => 'TT$',
+			'XCD' => 'EC$', 'BSD' => 'B$', 'DOP' => 'RD$', 'GYD' => 'G$',
+			'ZAR' => 'R', 'EUR' => '€', 'GBP' => '£', 'AUD' => 'A$', 'BBD' => 'Bds$',
+		);
+		$code = strtoupper( (string) $currency );
+		return $symbols[ $code ] ?? ( $code . ' ' );
+	}
+
+	/** Format a minor-unit amount without assuming the US dollar symbol. */
+	public static function format_money( $cents, $currency, $decimals = 2 ) {
+		$code = strtoupper( (string) $currency );
+		return self::currency_symbol( $code ) . number_format( (int) $cents / 100, (int) $decimals ) . ' ' . $code;
+	}
+
 	/** URLs into the HandyPay merchant portal. Filterable so staging/self-hosted can override. */
 	public static function portal_urls() {
 		$defaults = array(
@@ -110,6 +158,70 @@ class Handypay_Settings {
 		add_action( 'admin_post_handypay_test_connection', array( $this, 'handle_test_connection' ) );
 		add_action( 'admin_notices', array( $this, 'maybe_render_setup_notice' ) );
 		add_action( 'admin_notices', array( $this, 'maybe_warn_api_base_changed' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'maybe_render_suspended_notice' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'maybe_render_crypto_notice' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'maybe_render_webhook_missing_notice' ) );
+	}
+
+	/**
+	 * Warn loudly when secrets-at-rest encryption is unavailable (no OpenSSL,
+	 * or AUTH_KEY left at the placeholder) — the API key would otherwise sit
+	 * in wp_options as plaintext with no one the wiser.
+	 */
+	public static function maybe_render_crypto_notice() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		if ( ! class_exists( 'Handypay_Crypto' ) ) {
+			require_once HANDYPAY_PLUGIN_DIR . 'includes/class-handypay-crypto.php';
+		}
+		if ( Handypay_Crypto::available() ) {
+			return;
+		}
+		echo '<div class="notice notice-warning"><p><strong>HandyPay:</strong> ';
+		echo esc_html__( 'Your server cannot encrypt stored secrets (OpenSSL missing, or WordPress security keys are placeholders), so the API key is stored unencrypted. Set unique keys in wp-config.php (see the WordPress salt generator) and confirm the OpenSSL PHP extension is enabled.', 'handypay-payments' );
+		echo '</p></div>';
+	}
+
+	/**
+	 * Connected but no webhook secret: payment confirmations will not sync
+	 * back automatically (bookings/orders only confirm when the customer
+	 * returns to the site, and link usage caps cannot count uses).
+	 */
+	public static function maybe_render_webhook_missing_notice() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		if ( ! self::get( 'api_key', '' ) || self::get( 'webhook_secret', '' ) ) {
+			return;
+		}
+		// Only nag on HandyPay screens — it's actionable there (Test connection / reconnect).
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen || false === strpos( (string) $screen->id, 'handypay' ) ) {
+			return;
+		}
+		echo '<div class="notice notice-warning"><p><strong>HandyPay:</strong> ';
+		echo esc_html__( 'Webhook not registered: payments will not confirm automatically and one-time/limited links cannot track uses. Re-run Connect (or Test connection) from Settings to register it.', 'handypay-payments' );
+		echo '</p></div>';
+	}
+
+	/**
+	 * Neutral admin notice shown when the cached suspended flag is set, i.e. the
+	 * backend has reported this merchant account as suspended. Rendered on every
+	 * admin screen so the merchant sees it even outside the HandyPay pages. On the
+	 * HandyPay app screens (where the app-shell strips admin_notices) the shell
+	 * calls this same renderer directly, so it still appears there.
+	 */
+	public static function maybe_render_suspended_notice() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		if ( ! class_exists( 'Handypay_Api_Client' ) || ! Handypay_Api_Client::is_suspended() ) {
+			return;
+		}
+		echo '<div class="notice notice-error"><p><strong>HandyPay:</strong> ';
+		echo esc_html__( 'Your HandyPay account has been suspended. Please contact support@tryhandypay.com.', 'handypay-payments' );
+		echo '</p></div>';
 	}
 
 	/**
@@ -117,7 +229,7 @@ class Handypay_Settings {
 	 * An attacker with admin access could otherwise silently redirect API calls
 	 * (and exfiltrate the API key) to a server they control.
 	 */
-	public function maybe_warn_api_base_changed() {
+	public static function maybe_warn_api_base_changed() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
@@ -167,7 +279,7 @@ class Handypay_Settings {
 			return;
 		}
 		$state = isset( $_GET['handypay_state'] ) ? sanitize_text_field( wp_unslash( $_GET['handypay_state'] ) ) : '';
-		if ( ! $state || ! wp_verify_nonce( $state, 'handypay_connect' ) ) {
+		if ( ! $state || ! self::consume_connect_state( $state ) ) {
 			add_settings_error( self::OPTION_NAME, 'handypay_state', __( 'Connection state did not verify. Please retry the connect flow from the HandyPay settings page.', 'handypay-payments'), 'error' );
 			return;
 		}
@@ -188,6 +300,14 @@ class Handypay_Settings {
 		}
 		update_option( self::OPTION_NAME, $existing );
 		delete_transient( self::CONNECTION_TRANSIENT );
+		// Fresh connect = potentially a different account; drop any stale suspended flag
+		// and the cached plan (a previously-Pro state must not carry over).
+		if ( class_exists( 'Handypay_Api_Client' ) ) {
+			update_option( Handypay_Api_Client::SUSPENDED_OPTION, 0, false );
+		}
+		if ( class_exists( 'Handypay_Plan' ) ) {
+			delete_option( Handypay_Plan::OPTION );
+		}
 
 		// Auto-register this site's webhook so the merchant never copies a secret.
 		$this->maybe_autoregister_webhook();
@@ -241,19 +361,7 @@ class Handypay_Settings {
 			require_once HANDYPAY_PLUGIN_DIR . 'includes/class-handypay-api-client.php';
 		}
 		$client = new Handypay_Api_Client();
-		$resp   = $client->register_webhook(
-			$webhook_url,
-			array(
-				'payment-session.completed',
-				'payment-session.failed',
-				'payment-session.expired',
-				'charge.refunded',
-				'charge.dispute.created',
-				'pro-subscription.activated',
-				'pro-subscription.cancelled',
-				'pro-subscription.past_due',
-			)
-		);
+		$resp   = $client->register_webhook( $webhook_url, self::webhook_events() );
 
 		if ( is_wp_error( $resp ) ) {
 			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
@@ -263,6 +371,55 @@ class Handypay_Settings {
 			return;
 		}
 
+		self::store_webhook_secret( $resp );
+	}
+
+	/**
+	 * Event names to subscribe to. Every entry must be in the backend's
+	 * SUPPORTED_EVENT_TYPES (src/types/ecommerce.ts) — since 2026-07-14 the API
+	 * rejects the whole registration with 400 on any unknown type, which is why
+	 * the old pro-subscription.* entries are gone. The async pair covers
+	 * delayed-notification payment methods on the hosted page.
+	 */
+	private static function webhook_events() {
+		return array(
+			'checkout.session.completed',
+			'checkout.session.expired',
+			'checkout.session.async_payment_succeeded',
+			'checkout.session.async_payment_failed',
+			'payment_intent.succeeded',
+			'payment_intent.payment_failed',
+			'charge.refunded',
+			'charge.dispute.created',
+			'charge.dispute.closed',
+		);
+	}
+
+	/**
+	 * Random single-use connect state, bound to the current admin (15-minute
+	 * TTL). Unlike a WP nonce it is consumed on use, so a state that leaks via
+	 * the portal round-trip (access logs, Referer) cannot be replayed to swap
+	 * in a different account's API key.
+	 */
+	public static function issue_connect_state() {
+		$state = wp_generate_password( 32, false );
+		set_transient( 'handypay_connect_state_' . get_current_user_id(), $state, 15 * MINUTE_IN_SECONDS );
+		return $state;
+	}
+
+	/** Validate + burn a connect state. Falls back to the legacy nonce for connects started pre-update. */
+	private static function consume_connect_state( $state ) {
+		$key    = 'handypay_connect_state_' . get_current_user_id();
+		$stored = (string) get_transient( $key );
+		if ( '' !== $stored && is_string( $state ) && hash_equals( $stored, (string) $state ) ) {
+			delete_transient( $key );
+			return true;
+		}
+		return $state && false !== wp_verify_nonce( $state, 'handypay_connect' );
+	}
+
+	/** Persist the signing secret from a registration response + mark the events revision current. */
+	private static function store_webhook_secret( array $resp ) {
 		$secret = (string) ( $resp['secret'] ?? '' );
 		if ( '' === $secret ) {
 			return;
@@ -270,6 +427,74 @@ class Handypay_Settings {
 		$opt                   = get_option( self::OPTION_NAME, self::defaults() );
 		$opt['webhook_secret'] = Handypay_Crypto::encrypt( $secret );
 		update_option( self::OPTION_NAME, $opt );
+		update_option( self::WEBHOOK_EVENTS_REV_OPTION, self::WEBHOOK_EVENTS_REV, false );
+	}
+
+	/**
+	 * Heal existing installs: sites that registered under an older event list
+	 * (e.g. the never-emitted payment-session.* names, or lists containing
+	 * types the API now rejects) re-register once. Their endpoint otherwise
+	 * stays subscribed to dead names and payment webhooks never arrive —
+	 * bookings/orders then only confirm when the customer returns to the site.
+	 * Hooked on admin_init; cost is one option read once current.
+	 */
+	public static function ensure_webhook_events_current() {
+		// Only an admin's page load should trigger a re-registration — the
+		// operation rotates the stored signing secret.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		if ( (int) get_option( self::WEBHOOK_EVENTS_REV_OPTION, 0 ) >= self::WEBHOOK_EVENTS_REV ) {
+			return;
+		}
+		if ( ! self::get( 'api_key', '' ) || ! self::get( 'webhook_secret', '' ) ) {
+			return; // never registered — first registration happens in the connect flow
+		}
+		$webhook_url = rest_url( 'handypay/v1/webhook' );
+		if ( 0 !== strpos( $webhook_url, 'https://' ) ) {
+			// Local/non-HTTPS site: nothing registrable; don't retry every load.
+			update_option( self::WEBHOOK_EVENTS_REV_OPTION, self::WEBHOOK_EVENTS_REV, false );
+			return;
+		}
+		if ( get_transient( 'handypay_wh_rev_lock' ) ) {
+			return; // a recent attempt failed; retry later
+		}
+		set_transient( 'handypay_wh_rev_lock', 1, HOUR_IN_SECONDS );
+
+		$client = new Handypay_Api_Client();
+
+		// Snapshot existing endpoints BEFORE registering the replacement, so a
+		// failure at any point never leaves the site without an endpoint: the
+		// old registration is only removed once the new one exists.
+		$stale_ids = array();
+		$list      = $client->list_webhook_endpoints();
+		if ( ! is_wp_error( $list ) ) {
+			$rows = isset( $list['data'] ) && is_array( $list['data'] ) ? $list['data'] : ( is_array( $list ) ? $list : array() );
+			foreach ( $rows as $row ) {
+				if ( is_array( $row ) && ! empty( $row['id'] ) && ! empty( $row['url'] )
+					&& untrailingslashit( (string) $row['url'] ) === untrailingslashit( $webhook_url ) ) {
+					$stale_ids[] = (string) $row['id'];
+				}
+			}
+		}
+
+		$resp = $client->register_webhook( $webhook_url, self::webhook_events() );
+		if ( is_wp_error( $resp ) ) {
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( '[HandyPay] webhook re-register failed: ' . $resp->get_error_message() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			}
+			return; // old endpoint untouched; lock throttles the retry to once an hour
+		}
+
+		self::store_webhook_secret( $resp );
+
+		$new_id = isset( $resp['id'] ) ? (string) $resp['id'] : '';
+		foreach ( $stale_ids as $stale_id ) {
+			if ( $stale_id !== $new_id ) {
+				$client->delete_webhook_endpoint( $stale_id );
+			}
+		}
+		delete_transient( 'handypay_wh_rev_lock' );
 	}
 
 	/** Show a sitewide admin notice until the plugin is configured. */
@@ -282,7 +507,7 @@ class Handypay_Settings {
 		}
 		// Don't double-notice on our own settings page (we render the empty state there).
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		if ( $screen && strpos( (string) $screen->id, 'handypay-payments') !== false ) {
+		if ( $screen && strpos( (string) $screen->id, 'handypay' ) !== false ) {
 			return;
 		}
 		$url = esc_url( admin_url( 'admin.php?page=' . self::MENU_SLUG ) );
@@ -587,7 +812,19 @@ class Handypay_Settings {
 		if ( ! is_array( $input ) ) {
 			return $out;
 		}
-		$out['api_base']        = isset( $input['api_base'] ) ? esc_url_raw( trim( (string) $input['api_base'] ) ) : $out['api_base'];
+		if ( isset( $input['api_base'] ) ) {
+			// The API key rides in an Authorization header on every request, so
+			// the base URL must be HTTPS and one of HandyPay's own hosts —
+			// otherwise a typo (or a tampered import) ships the key elsewhere.
+			$candidate = esc_url_raw( trim( (string) $input['api_base'] ) );
+			$host      = strtolower( (string) wp_parse_url( $candidate, PHP_URL_HOST ) );
+			$allowed   = apply_filters( 'handypay_api_base_allowlist', array( 'api.handypay.me', 'handypay-backend.handypay.workers.dev' ) );
+			if ( $candidate && 0 === strpos( $candidate, 'https://' ) && in_array( $host, (array) $allowed, true ) ) {
+				$out['api_base'] = $candidate;
+			} else {
+				add_settings_error( self::OPTION_NAME, 'handypay_api_base', __( 'API base URL must be an official HandyPay HTTPS endpoint — keeping the previous value.', 'handypay-payments'), 'error' );
+			}
+		}
 		$out['api_key']         = isset( $input['api_key'] ) ? sanitize_text_field( $input['api_key'] ) : '';
 		$out['webhook_secret']  = isset( $input['webhook_secret'] ) ? sanitize_text_field( $input['webhook_secret'] ) : '';
 		$out['test_mode']       = ! empty( $input['test_mode'] ) ? 1 : 0;
@@ -614,6 +851,13 @@ class Handypay_Settings {
 		}
 
 		$out['show_powered_by'] = ! empty( $input['show_powered_by'] ) ? 1 : 0;
+
+		// If the admin pasted a fresh API key, clear the cached suspended flag:
+		// a new key likely points at a different (non-banned) account, and the
+		// next verify()/API call will re-set the flag if that account is suspended too.
+		if ( ! empty( $out['api_key'] ) && class_exists( 'Handypay_Api_Client' ) && Handypay_Api_Client::is_suspended() ) {
+			update_option( Handypay_Api_Client::SUSPENDED_OPTION, 0, false );
+		}
 
 		// Don't overwrite an existing api_key/webhook_secret with empty values
 		// (so users can save other fields without re-pasting their secrets).
@@ -908,7 +1152,7 @@ class Handypay_Settings {
 					<pre class="hp-code"><code>[handypay_pay amount="50.00" currency="USD" description="Consulting hour" button_text="Pay now"]</code></pre>
 					<dl class="hp-key-value" style="margin-top:14px">
 						<dt><code>amount</code></dt>     <dd><?php esc_html_e( 'Required. Decimal, e.g. 50.00', 'handypay-payments'); ?></dd>
-						<dt><code>currency</code></dt>   <dd><?php esc_html_e( 'ISO code, defaults to USD', 'handypay-payments'); ?></dd>
+						<dt><code>currency</code></dt>   <dd><?php esc_html_e( 'ISO code; defaults to the site’s primary payment currency', 'handypay-payments'); ?></dd>
 						<dt><code>description</code></dt><dd><?php esc_html_e( 'Shown to the customer at checkout', 'handypay-payments'); ?></dd>
 						<dt><code>button_text</code></dt><dd><?php esc_html_e( 'Overrides the default below', 'handypay-payments'); ?></dd>
 						<dt><code>customer_email</code></dt><dd><?php esc_html_e( 'Pre-fills the checkout email', 'handypay-payments'); ?></dd>
@@ -930,12 +1174,19 @@ class Handypay_Settings {
 		if ( ! self::is_configured() ) {
 			return;
 		}
-		$state = $status && ! empty( $status['ok'] ) ? 'ok'
-			: ( $status && empty( $status['ok'] ) ? 'err' : 'idle' );
+		$suspended = class_exists( 'Handypay_Api_Client' ) && Handypay_Api_Client::is_suspended();
+		// A suspended account always shows the suspended state, regardless of any
+		// stale "ok" from a connection test taken before the ban.
+		$state = $suspended ? 'suspended'
+			: ( $status && ! empty( $status['ok'] ) ? 'ok'
+			: ( $status && empty( $status['ok'] ) ? 'err' : 'idle' ) );
 		?>
 		<div class="hp-conn hp-conn--<?php echo esc_attr( $state ); ?>">
 			<span class="hp-status-dot hp-status-dot--<?php echo 'ok' === $state ? 'on' : 'off'; ?>" aria-hidden="true"></span>
-			<?php if ( 'ok' === $state ) : ?>
+			<?php if ( 'suspended' === $state ) : ?>
+				<strong><?php esc_html_e( 'Account suspended.', 'handypay-payments'); ?></strong>
+				<span class="hp-muted"><?php esc_html_e( 'Your HandyPay account has been suspended. Please contact support@tryhandypay.com.', 'handypay-payments'); ?></span>
+			<?php elseif ( 'ok' === $state ) : ?>
 				<strong><?php esc_html_e( 'Connected to HandyPay.', 'handypay-payments'); ?></strong>
 				<span class="hp-muted">
 					<?php
@@ -956,7 +1207,7 @@ class Handypay_Settings {
 
 	private function render_onboarding_wizard() {
 		$urls        = self::portal_urls();
-		$state       = wp_create_nonce( 'handypay_connect' );
+		$state       = self::issue_connect_state();
 		$return_url  = admin_url( 'admin.php?page=' . self::MENU_SLUG );
 		$connect_url = add_query_arg(
 			array(

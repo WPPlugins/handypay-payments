@@ -42,15 +42,11 @@ class Handypay_Bricks_Element extends \Bricks\Element {
 			'tab'     => 'content',
 			'label'   => esc_html__( 'Currency', 'handypay-payments'),
 			'type'    => 'select',
-			'options' => array(
-				'USD' => 'USD',
-				'JMD' => 'JMD',
-				'CAD' => 'CAD',
-				'EUR' => 'EUR',
-				'GBP' => 'GBP',
-				'TTD' => 'TTD',
+			'options' => array_combine(
+				Handypay_Settings::currency_codes(),
+				Handypay_Settings::currency_codes()
 			),
-			'default' => 'USD',
+			'default' => Handypay_Db::primary_currency(),
 		);
 		$this->controls['description'] = array(
 			'tab'   => 'content',

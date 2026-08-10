@@ -152,6 +152,20 @@ class Handypay_Db {
 		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
 	}
 
+	/** Currency used by the dashboard's single-currency KPI and chart views. */
+	public static function primary_currency() {
+		global $wpdb;
+		$table = self::table_name();
+		$value = $wpdb->get_var(
+			"SELECT currency FROM {$table} WHERE status = 'paid' GROUP BY currency ORDER BY COUNT(*) DESC, MAX(created_at) DESC LIMIT 1"
+		);
+		if ( ! $value && function_exists( 'get_woocommerce_currency' ) ) {
+			$value = get_woocommerce_currency();
+		}
+		$value = strtoupper( preg_replace( '/[^A-Z]/', '', (string) ( $value ?: 'USD' ) ) );
+		return in_array( $value, Handypay_Settings::currency_codes(), true ) ? $value : 'USD';
+	}
+
 	/**
 	 * Aggregate revenue + payment count over a window.
 	 * Counts only rows with status = 'paid'.
@@ -159,24 +173,28 @@ class Handypay_Db {
 	 * @param string|null $since_mysql  UTC datetime in 'Y-m-d H:i:s' format, or null for all time.
 	 * @return array { revenue_cents:int, count:int }
 	 */
-	public static function aggregate_paid( $since_mysql = null ) {
+	public static function aggregate_paid( $since_mysql = null, $currency = null ) {
 		global $wpdb;
 		$table = self::table_name();
+		$currency = strtoupper( (string) ( $currency ?: self::primary_currency() ) );
 		if ( $since_mysql ) {
 			$row = $wpdb->get_row(
 				$wpdb->prepare(
 					"SELECT COALESCE(SUM(amount_cents),0) AS revenue_cents, COUNT(*) AS cnt
 					 FROM {$table}
-					 WHERE status = 'paid' AND created_at >= %s",
-					$since_mysql
+						 WHERE status = 'paid' AND currency = %s AND created_at >= %s",
+					$currency, $since_mysql
 				),
 				ARRAY_A
 			);
 		} else {
 			$row = $wpdb->get_row(
-				"SELECT COALESCE(SUM(amount_cents),0) AS revenue_cents, COUNT(*) AS cnt
-				 FROM {$table}
-				 WHERE status = 'paid'",
+				$wpdb->prepare(
+					"SELECT COALESCE(SUM(amount_cents),0) AS revenue_cents, COUNT(*) AS cnt
+					 FROM {$table}
+					 WHERE status = 'paid' AND currency = %s",
+					$currency
+				),
 				ARRAY_A
 			);
 		}
@@ -191,10 +209,11 @@ class Handypay_Db {
 	 *
 	 * @return array<array{date:string, revenue_cents:int, count:int}>
 	 */
-	public static function daily_revenue_series( $days = 30 ) {
+	public static function daily_revenue_series( $days = 30, $currency = null ) {
 		global $wpdb;
 		$table = self::table_name();
 		$days  = max( 1, min( 365, (int) $days ) );
+		$currency = strtoupper( (string) ( $currency ?: self::primary_currency() ) );
 
 		// Compute the cutoff in PHP so this works on both MySQL and SQLite
 		// (Studio uses SQLite; UTC_TIMESTAMP() / INTERVAL aren't portable).
@@ -204,10 +223,10 @@ class Handypay_Db {
 			$wpdb->prepare(
 				"SELECT DATE(created_at) AS day, SUM(amount_cents) AS revenue_cents, COUNT(*) AS cnt
 				 FROM {$table}
-				 WHERE status = 'paid' AND created_at >= %s
+					 WHERE status = 'paid' AND currency = %s AND created_at >= %s
 				 GROUP BY DATE(created_at)
 				 ORDER BY day ASC",
-				$since
+					$currency, $since
 			),
 			ARRAY_A
 		);
@@ -310,16 +329,17 @@ class Handypay_Db {
 	 * zero-filled so the chart is continuous.
 	 * @return array<array{date:string, revenue_cents:int, count:int}>
 	 */
-	public static function report_series( $start_mysql, $end_mysql ) {
+	public static function report_series( $start_mysql, $end_mysql, $currency = null ) {
 		global $wpdb;
 		$table = self::table_name();
+		$currency = strtoupper( (string) ( $currency ?: self::primary_currency() ) );
 		$rows  = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT DATE(created_at) AS day, SUM(amount_cents) AS revenue_cents, COUNT(*) AS cnt
 				 FROM {$table}
-				 WHERE status = 'paid' AND created_at >= %s AND created_at < %s
+				 WHERE status = 'paid' AND created_at >= %s AND created_at < %s AND currency = %s
 				 GROUP BY DATE(created_at) ORDER BY day ASC",
-				$start_mysql, $end_mysql
+				$start_mysql, $end_mysql, $currency
 			),
 			ARRAY_A
 		);

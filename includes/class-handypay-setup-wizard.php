@@ -79,7 +79,7 @@ class Handypay_Setup_Wizard {
 
 		// Connect URL returns to THIS wizard so the checklist updates in place.
 		$urls        = Handypay_Settings::portal_urls();
-		$state       = wp_create_nonce( 'handypay_connect' );
+		$state       = Handypay_Settings::issue_connect_state();
 		$return_url  = admin_url( 'admin.php?page=' . self::MENU_SLUG );
 		$connect_url = add_query_arg(
 			array(

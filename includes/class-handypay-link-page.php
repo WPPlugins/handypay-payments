@@ -42,6 +42,15 @@ class Handypay_Link_Page {
 			return;
 		}
 
+		// The page embeds a per-visitor nonce and reflects the link's live
+		// status, so caches/CDNs must not store it — and there is no reason
+		// to let another site frame a payment page (clickjacking).
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+		nocache_headers();
+		header( 'X-Frame-Options: SAMEORIGIN' );
+
 		$link = Handypay_Links_Db::find_by_slug( $slug );
 		if ( ! $link ) {
 			status_header( 404 );
@@ -237,6 +246,10 @@ class Handypay_Link_Page {
 	public function ajax_create_session() {
 		check_ajax_referer( 'handypay_create_link_session', 'nonce' );
 
+		if ( ! Handypay_Rate_Limit::allow( 'link' ) ) {
+			Handypay_Rate_Limit::refuse();
+		}
+
 		$slug = isset( $_POST['slug'] ) ? sanitize_title( wp_unslash( $_POST['slug'] ) ) : '';
 		if ( ! $slug ) {
 			wp_send_json_error( array( 'message' => __( 'Missing link.', 'handypay-payments') ), 400 );
@@ -275,9 +288,14 @@ class Handypay_Link_Page {
 				'cancel_url'     => $cancel_url,
 				'metadata'       => array(
 					'source'         => 'wp-handypay-link',
+					'order_type'     => 'payment_link',
+					'order_ref'      => (string) $link['id'],
 					'wp_link_slug'   => $link['slug'],
 					'wp_link_id'     => (string) $link['id'],
 					'wp_home'        => home_url( '/' ),
+					'site_url'       => home_url( '/' ),
+					'plugin'         => 'handypay-payments',
+					'plugin_version' => HANDYPAY_VERSION,
 				),
 			)
 		);
@@ -285,6 +303,10 @@ class Handypay_Link_Page {
 		if ( is_wp_error( $resp ) ) {
 			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
 				error_log( '[HandyPay] link session failed for ' . $slug . ': ' . $resp->get_error_message() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			}
+			// Suspended merchant: clean, neutral copy for the payer (no redirect).
+			if ( 'handypay_suspended' === $resp->get_error_code() ) {
+				wp_send_json_error( array( 'message' => __( 'Payments are temporarily unavailable.', 'handypay-payments') ), 403 );
 			}
 			wp_send_json_error( array( 'message' => $resp->get_error_message() ), 502 );
 		}

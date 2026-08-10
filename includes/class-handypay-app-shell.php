@@ -42,9 +42,9 @@ class Handypay_App_Shell {
 		wp_enqueue_style( 'handypay-app', HANDYPAY_PLUGIN_URL . 'assets/css/handypay-app.css', array(), HANDYPAY_VERSION );
 
 		wp_enqueue_script( 'handypay-app', HANDYPAY_PLUGIN_URL . 'assets/js/handypay-app.js', array(), HANDYPAY_VERSION, true );
-		$flash = get_transient( 'handypay_app_flash' );
+		$flash = get_transient( 'handypay_app_flash_' . get_current_user_id() );
 		if ( $flash ) {
-			delete_transient( 'handypay_app_flash' );
+			delete_transient( 'handypay_app_flash_' . get_current_user_id() );
 		}
 		wp_localize_script(
 			'handypay-app',
@@ -70,9 +70,10 @@ class Handypay_App_Shell {
 		wp_add_inline_script( 'handypay-app', $nav_js );
 	}
 
-	/** Stash a one-shot toast shown on the next app-shell page load. */
+	/** Stash a one-shot toast shown on the next app-shell page load. Keyed per
+	 *  user so one admin's "Refunded $500" toast never renders for another. */
 	public static function flash( $message, $type = 'success' ) {
-		set_transient( 'handypay_app_flash', array( 'message' => (string) $message, 'type' => (string) $type ), 30 );
+		set_transient( 'handypay_app_flash_' . get_current_user_id(), array( 'message' => (string) $message, 'type' => (string) $type ), 30 );
 	}
 
 	/** True on the first-run setup wizard — a distraction-free fullscreen page. */
@@ -100,6 +101,22 @@ class Handypay_App_Shell {
 		// Focused-app view: suppress other plugins' admin notices here.
 		remove_all_actions( 'admin_notices' );
 		remove_all_actions( 'all_admin_notices' );
+
+		// Re-render OUR OWN safety-critical notices, since the strip above would
+		// otherwise hide them exactly where they matter most: suspended account,
+		// API base pointing off-platform, secrets stored unencrypted, and a
+		// missing webhook registration. Wrapped so they sit in the app canvas.
+		if ( class_exists( 'Handypay_Settings' ) ) {
+			ob_start();
+			Handypay_Settings::maybe_render_suspended_notice();
+			Handypay_Settings::maybe_warn_api_base_changed();
+			Handypay_Settings::maybe_render_crypto_notice();
+			Handypay_Settings::maybe_render_webhook_missing_notice();
+			$shell_notices = trim( (string) ob_get_clean() );
+			if ( '' !== $shell_notices ) {
+				echo '<div class="handypay-shell-notice">' . $shell_notices . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built exclusively from our own escaped notice renderers.
+			}
+		}
 
 		// The setup wizard is a distraction-free fullscreen page (LatePoint-style):
 		// it draws its own top bar + Skip link, so no sidebar / exit button here.
@@ -129,7 +146,7 @@ class Handypay_App_Shell {
 			</button>
 			<span class="handypay-mobilebar__brand">
 				<img src="<?php echo esc_url( $logo ); ?>" alt="" width="20" height="20" />
-				<?php esc_html_e( 'HandyPay', 'handypay-payments'); ?>
+				<img src="<?php echo esc_url( HANDYPAY_PLUGIN_URL . 'assets/img/logo-wordmark.svg' ); ?>" alt="HandyPay" class="hp-shell__wordmark">
 			</span>
 		</div>
 		<nav id="handypay-appnav" aria-label="<?php esc_attr_e( 'HandyPay', 'handypay-payments'); ?>">

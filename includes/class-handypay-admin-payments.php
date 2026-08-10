@@ -99,7 +99,13 @@ class Handypay_Admin_Payments {
 						<?php
 						echo paginate_links( // phpcs:ignore
 							array(
-								'base'    => add_query_arg( 'paged', '%#%' ),
+								'base'    => add_query_arg(
+									array(
+										'paged' => '%#%',
+										's'     => ( '' !== $search ) ? rawurlencode( $search ) : false,
+									),
+									admin_url( 'admin.php?page=' . self::MENU_SLUG )
+								),
 								'format'  => '',
 								'current' => $paged,
 								'total'   => $pages,
@@ -161,34 +167,72 @@ class Handypay_Admin_Payments {
 			exit;
 		}
 
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- numeric value sanitized by the (float) cast and round() below.
-		$dollars      = isset( $_POST['amount'] ) ? (float) wp_unslash( $_POST['amount'] ) : 0;
-		$amount_cents = $dollars > 0 ? (int) round( $dollars * 100 ) : 0; // 0 = full refund
-		$remaining    = max( 0, (int) $row['amount_cents'] - (int) ( $row['amount_refunded_cents'] ?? 0 ) );
-		if ( $amount_cents > $remaining ) {
+		// Parse the amount defensively: an empty field means "refund the rest",
+		// but anything the merchant DID type must parse to a positive number.
+		// Without this, "10,00" (comma-decimal locales), "-5", or "abc" all cast
+		// to 0 — which the API treats as a FULL refund. Never guess with money.
+		$raw_amount = isset( $_POST['amount'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['amount'] ) ) ) : '';
+		if ( '' === $raw_amount ) {
+			$amount_cents = 0; // explicit empty field = refund remaining balance
+		} else {
+			$normalized = str_replace( ',', '.', $raw_amount );
+			if ( ! is_numeric( $normalized ) || (float) $normalized <= 0 ) {
+				self::flash( 'error', __( 'Enter a valid refund amount (or leave the field empty to refund the remaining balance).', 'handypay-payments') );
+				wp_safe_redirect( $redirect );
+				exit;
+			}
+			$amount_cents = (int) round( (float) $normalized * 100 );
+		}
+		$already   = (int) ( $row['amount_refunded_cents'] ?? 0 );
+		$remaining = max( 0, (int) $row['amount_cents'] - $already );
+		if ( $amount_cents > $remaining || $remaining <= 0 ) {
 			self::flash( 'error', __( 'Refund amount exceeds the remaining balance.', 'handypay-payments') );
 			wp_safe_redirect( $redirect );
 			exit;
 		}
 
+		// Serialize concurrent submits for the same session (double-click, two tabs).
+		$lock_key = 'handypay_refund_lock_' . md5( $session );
+		if ( get_transient( $lock_key ) ) {
+			self::flash( 'error', __( 'A refund for this payment is already being processed. Check the payment before retrying.', 'handypay-payments') );
+			wp_safe_redirect( $redirect );
+			exit;
+		}
+		set_transient( $lock_key, 1, 30 );
+
 		$client = new Handypay_Api_Client();
 		if ( ! $client->is_configured() ) {
+			delete_transient( $lock_key );
 			self::flash( 'error', __( 'Connect HandyPay (add your API key) before issuing refunds.', 'handypay-payments') );
 			wp_safe_redirect( $redirect );
 			exit;
 		}
 
-		$resp = $client->create_refund( array( 'session_id' => $session, 'amount_cents' => $amount_cents ) );
+		$resp = $client->create_refund(
+			array(
+				'session_id'   => $session,
+				'amount_cents' => $amount_cents,
+				// Deterministic per (session, amount, prior-refunds): a retried or
+				// duplicated request replays the SAME refund instead of a new one.
+				'idempotency_key' => hash( 'sha256', $session . '|' . $amount_cents . '|' . $already ),
+			)
+		);
 		if ( is_wp_error( $resp ) ) {
+			delete_transient( $lock_key );
 			self::flash( 'error', sprintf( /* translators: %s: error detail */ __( 'Refund failed: %s', 'handypay-payments'), $resp->get_error_message() ) );
 			wp_safe_redirect( $redirect );
 			exit;
 		}
 
-		$applied        = $amount_cents > 0 ? $amount_cents : $remaining;
-		$total_refunded = (int) ( $row['amount_refunded_cents'] ?? 0 ) + $applied;
+		// Trust the API's answer over our own input: if the backend clamped or
+		// adjusted the amount, the local ledger must reflect what actually happened.
+		$applied = isset( $resp['amount_cents'] ) && is_numeric( $resp['amount_cents'] )
+			? (int) $resp['amount_cents']
+			: ( $amount_cents > 0 ? $amount_cents : $remaining );
+		$total_refunded = min( (int) $row['amount_cents'], $already + max( 0, $applied ) );
 		$new_status     = $total_refunded >= (int) $row['amount_cents'] ? 'refunded' : 'paid';
 		Handypay_Db::update_status_by_session( $session, $new_status, array( 'amount_refunded_cents' => $total_refunded ) );
+		delete_transient( $lock_key );
 
 		self::flash( 'success', sprintf( /* translators: %s: amount */ __( 'Refunded %s.', 'handypay-payments'), self::format_amount( $applied, $row['currency'] ) ) );
 		wp_safe_redirect( $redirect );

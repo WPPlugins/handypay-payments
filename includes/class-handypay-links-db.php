@@ -177,7 +177,11 @@ class Handypay_Links_Db {
 
 		$slug = trim( (string) ( $data['slug'] ?? '' ) );
 		if ( '' === $slug ) {
-			$slug = sanitize_title( $name );
+			// Auto slugs get a random suffix: /pay/<slug> is a public page that
+			// shows the name, description, and amount, so name-derived slugs
+			// ("invoice-acme-corp", plus -2/-3 series) are guessable. A merchant
+			// who types a custom slug keeps exactly what they typed.
+			$slug = sanitize_title( $name . '-' . strtolower( wp_generate_password( 6, false ) ) );
 		} else {
 			$slug = sanitize_title( $slug );
 		}

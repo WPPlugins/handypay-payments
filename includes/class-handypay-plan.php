@@ -46,43 +46,77 @@ class Handypay_Plan {
 		return self::state()['status'];
 	}
 
-	/** Handle a webhook event that affects the plan. Called from Handypay_Webhook. */
+	/**
+	 * Handle a webhook event that affects the plan. Called from Handypay_Webhook.
+	 * Covers both the legacy pro-subscription.* names and the compact
+	 * subscription.* events the backend's subscription pipeline actually emits
+	 * (payload: { subscriptionId, status, ... } — subscription-webhooks.ts).
+	 */
 	public static function handle_webhook( $type, array $data ) {
-		// Backend's subscription events (cf. backend/src/routes/subscription-webhooks.ts).
 		switch ( $type ) {
+			case 'subscription.activated':
+			case 'subscription.payment_succeeded':
 			case 'pro-subscription.activated':
 			case 'pro-subscription.renewed':
 				self::update_state(
 					array(
 						'status'         => 'pro',
-						'subscription_id' => (string) ( $data['subscription_id'] ?? $data['id'] ?? '' ),
+						'subscription_id' => (string) ( $data['subscriptionId'] ?? $data['subscription_id'] ?? $data['id'] ?? '' ),
 						'plan_interval'  => (string) ( $data['plan_interval'] ?? '' ),
 					)
 				);
 				break;
 
+			case 'subscription.canceled':
 			case 'pro-subscription.cancelled':
 			case 'pro-subscription.ended':
 				self::update_state( array( 'status' => 'free' ) );
 				break;
 
+			case 'subscription.payment_failed':
 			case 'pro-subscription.past_due':
 				self::update_state( array( 'status' => 'past_due' ) );
 				break;
 		}
 	}
 
-	/** Refresh the cached plan from the backend's /v1/me (when that endpoint ships). */
+	/**
+	 * Refresh the cached plan from GET /v1/account.
+	 *
+	 * The backend team is adding a `plan` object to the account response
+	 * ({ status: free|pro|past_due, subscription_id?, interval? }); until it
+	 * ships, the call still succeeds and we simply keep the cached state, so
+	 * this is safe to expose behind a "Refresh status" button today.
+	 *
+	 * @return array|WP_Error  The (possibly updated) plan state.
+	 */
 	public static function refresh_from_api() {
 		if ( ! class_exists( 'Handypay_Api_Client' ) ) {
 			require_once HANDYPAY_PLUGIN_DIR . 'includes/class-handypay-api-client.php';
 		}
 		$client = new Handypay_Api_Client();
 		if ( ! $client->is_configured() ) {
-			return new WP_Error( 'handypay_not_configured', 'Not configured' );
+			return new WP_Error( 'handypay_not_configured', __( 'Connect HandyPay first.', 'handypay-payments') );
 		}
-		// NOTE: /v1/me is a TODO on the backend side. When it lands, parse plan from there.
-		// For now, this is a no-op that future-proofs the call site.
+
+		$account = $client->get_account();
+		if ( is_wp_error( $account ) ) {
+			return $account;
+		}
+
+		if ( isset( $account['plan'] ) && is_array( $account['plan'] ) ) {
+			$status = (string) ( $account['plan']['status'] ?? '' );
+			if ( in_array( $status, array( 'free', 'pro', 'past_due' ), true ) ) {
+				self::update_state(
+					array(
+						'status'          => $status,
+						'subscription_id' => (string) ( $account['plan']['subscription_id'] ?? '' ),
+						'plan_interval'   => (string) ( $account['plan']['interval'] ?? '' ),
+					)
+				);
+			}
+		}
+
 		return self::state();
 	}
 
@@ -113,7 +147,7 @@ class Handypay_Plan {
 		return apply_filters(
 			'handypay_pro_fee_rate',
 			array(
-				'pct'        => defined( 'HANDYPAY_PRO_PCT' )  ? (float) HANDYPAY_PRO_PCT  : 3.9,
+				'pct'        => defined( 'HANDYPAY_PRO_PCT' )  ? (float) HANDYPAY_PRO_PCT  : 4.2,
 				'flat_cents' => defined( 'HANDYPAY_PRO_FLAT' ) ? (int) HANDYPAY_PRO_FLAT : 40,
 			)
 		);

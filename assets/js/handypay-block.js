@@ -13,6 +13,9 @@
 	var TextControl = components.TextControl;
 	var SelectControl = components.SelectControl;
 	var SSR = serverSideRender;
+	var blockData = window.HandypayBlockData || {};
+	var defaultCurrency = blockData.currency || 'USD';
+	var currencyOptions = blockData.currencyOptions || [ 'USD' ];
 
 	blocks.registerBlockType( 'handypay/pay-button', {
 		apiVersion: 2,
@@ -24,7 +27,7 @@
 		supports: { align: [ 'left', 'center', 'right' ], html: false },
 		attributes: {
 			amount: { type: 'string', default: '' },
-			currency: { type: 'string', default: 'USD' },
+			currency: { type: 'string', default: defaultCurrency },
 			description: { type: 'string', default: '' },
 			buttonText: { type: 'string', default: '' },
 			link: { type: 'string', default: '' },
@@ -60,7 +63,7 @@
 						e( SelectControl, {
 							label: __( 'Currency', 'handypay' ),
 							value: a.currency,
-							options: [ 'USD', 'JMD', 'CAD', 'EUR', 'GBP', 'TTD' ].map( function ( c ) { return { label: c, value: c }; } ),
+							options: currencyOptions.map( function ( c ) { return { label: c, value: c }; } ),
 							onChange: function ( v ) { set( { currency: v } ); }
 						} ),
 						field( __( 'Description', 'handypay' ), 'description' ),

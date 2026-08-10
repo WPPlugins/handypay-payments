@@ -21,6 +21,34 @@ class Handypay_Admin_Plan {
 
 	public function __construct() {
 		add_action( 'admin_menu', array( $this, 'register_menu' ), 16 );
+		add_action( 'admin_post_handypay_refresh_plan', array( $this, 'handle_refresh_plan' ) );
+	}
+
+	/**
+	 * Pull the latest plan state from the API — the merchant clicks this after
+	 * subscribing on the HandyPay dashboard so the plugin reflects Pro without
+	 * waiting for a webhook.
+	 */
+	public function handle_refresh_plan() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( -1 );
+		}
+		check_admin_referer( 'handypay_refresh_plan' );
+
+		$before = Handypay_Plan::status();
+		$result = Handypay_Plan::refresh_from_api();
+
+		if ( is_wp_error( $result ) ) {
+			add_settings_error( 'handypay_plan', 'handypay_plan_refresh', sprintf( /* translators: %s: error detail */ __( 'Could not refresh the plan: %s', 'handypay-payments' ), $result->get_error_message() ), 'error' );
+		} elseif ( Handypay_Plan::status() !== $before ) {
+			add_settings_error( 'handypay_plan', 'handypay_plan_refresh', __( 'Plan status updated.', 'handypay-payments' ), 'updated' );
+		} else {
+			add_settings_error( 'handypay_plan', 'handypay_plan_refresh', __( 'Plan status checked — no change. If you just subscribed, give it a minute and refresh again, or manage billing from the HandyPay dashboard.', 'handypay-payments' ), 'info' );
+		}
+
+		set_transient( 'settings_errors', get_settings_errors(), 30 );
+		wp_safe_redirect( admin_url( 'admin.php?page=' . self::MENU_SLUG . '&settings-updated=1' ) );
+		exit;
 	}
 
 	public function register_menu() {
@@ -48,7 +76,7 @@ class Handypay_Admin_Plan {
 		<div class="wrap hp-plan-wrap">
 			<header class="hp-page-head">
 				<h1 class="hp-page-head__title"><?php esc_html_e( 'Plan & Billing', 'handypay-payments' ); ?></h1>
-				<?php if ( $is_pro ) : ?>
+				<?php if ( $is_pro || 'past_due' === $status ) : ?>
 					<a class="hp-link" href="<?php echo esc_url( Handypay_Plan::manage_url() ); ?>" target="_blank" rel="noopener">
 						<?php esc_html_e( 'Manage billing', 'handypay-payments' ); ?> <span aria-hidden="true">↗</span>
 					</a>
@@ -56,6 +84,13 @@ class Handypay_Admin_Plan {
 			</header>
 
 			<?php settings_errors( 'handypay_plan' ); ?>
+
+			<?php if ( 'past_due' === $status ) : ?>
+				<div class="notice notice-warning inline"><p>
+					<?php esc_html_e( 'Your Pro subscription payment is past due — update your payment method to keep Pro pricing.', 'handypay-payments' ); ?>
+					<a href="<?php echo esc_url( Handypay_Plan::manage_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Fix billing →', 'handypay-payments' ); ?></a>
+				</p></div>
+			<?php endif; ?>
 
 			<!-- Current plan ──────────────────────────────────────────────── -->
 			<section class="hp-section">
@@ -70,7 +105,7 @@ class Handypay_Admin_Plan {
 							<span class="hp-tag-quiet"><?php echo 'past_due' === $status ? esc_html__( 'Past due', 'handypay-payments' ) : esc_html__( 'Active', 'handypay-payments' ); ?></span>
 						</div>
 						<div class="hp-plan-row__price">
-							<?php echo $is_pro ? esc_html__( '$20/mo', 'handypay-payments' ) : esc_html__( '$0/mo', 'handypay-payments' ); ?>
+							<?php echo $is_pro ? esc_html__( '$29/mo', 'handypay-payments' ) : esc_html__( '$0/mo', 'handypay-payments' ); ?>
 						</div>
 					</div>
 					<dl class="hp-key-value">
@@ -80,6 +115,12 @@ class Handypay_Admin_Plan {
 						<dt><?php esc_html_e( 'Payment buttons', 'handypay-payments' ); ?></dt>
 						<dd><?php esc_html_e( 'Unlimited', 'handypay-payments' ); ?></dd>
 					</dl>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="hp-plan-refresh" style="margin-top:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+						<?php wp_nonce_field( 'handypay_refresh_plan' ); ?>
+						<input type="hidden" name="action" value="handypay_refresh_plan" />
+						<button type="submit" class="button"><?php esc_html_e( 'Refresh status', 'handypay-payments' ); ?></button>
+						<span class="hp-muted"><?php esc_html_e( 'Subscribed or changed plans on the HandyPay dashboard? Pull the latest status.', 'handypay-payments' ); ?></span>
+					</form>
 				</div>
 			</section>
 
@@ -125,7 +166,7 @@ class Handypay_Admin_Plan {
 									<?php
 									printf(
 										/* translators: 1: pro rate, 2: free rate */
-										esc_html__( 'Pro charges %1$s instead of %2$s per transaction. The $20 plan pays for itself once your monthly fee savings exceed $20.', 'handypay-payments' ),
+										esc_html__( 'Pro charges %1$s instead of %2$s per transaction. The $29 plan pays for itself once your monthly fee savings exceed $29.', 'handypay-payments' ),
 										esc_html( Handypay_Plan::format_rate( $pro_rate ) ),
 										esc_html( Handypay_Plan::format_rate( $free_rate ) )
 									);

@@ -102,7 +102,8 @@ class Handypay_Admin_Reports {
 			return;
 		}
 		$r      = $this->resolve_range();
-		$series = Handypay_Db::report_series( $r['start'], $r['end'] );
+		$currency = Handypay_Db::primary_currency();
+		$series   = Handypay_Db::report_series( $r['start'], $r['end'], $currency );
 		$labels = array();
 		$values = array();
 		foreach ( $series as $p ) {
@@ -117,15 +118,14 @@ class Handypay_Admin_Reports {
 			array(
 				'labels'   => $labels,
 				'values'   => $values,
-				'symbol'   => '$',
-				'currency' => 'USD',
+				'symbol'   => Handypay_Settings::currency_symbol( $currency ),
+				'currency' => $currency,
 			)
 		);
 	}
 
 	private static function money( $cents, $currency ) {
-		$amount = number_format( ( (int) $cents ) / 100, 2 );
-		return '$' . $amount . ' ' . esc_html( strtoupper( (string) $currency ) );
+		return esc_html( Handypay_Settings::format_money( $cents, $currency ) );
 	}
 
 	public function render_page() {
@@ -134,6 +134,7 @@ class Handypay_Admin_Reports {
 		}
 
 		$r          = $this->resolve_range();
+		$primary_currency = Handypay_Db::primary_currency();
 		$by_currency = Handypay_Db::report_by_currency( $r['start'], $r['end'] );
 		$by_status   = Handypay_Db::report_by_status( $r['start'], $r['end'] );
 		$rows        = Handypay_Db::report_rows( $r['start'], $r['end'], 100, 0 );
@@ -224,7 +225,7 @@ class Handypay_Admin_Reports {
 				<div class="hp-panel hp-chart-panel">
 					<header class="hp-chart-head">
 						<div>
-							<div class="hp-chart-head__label"><?php esc_html_e( 'Gross volume', 'handypay-payments' ); ?></div>
+							<div class="hp-chart-head__label"><?php echo esc_html( sprintf( /* translators: %s: currency code. */ __( 'Gross volume · %s', 'handypay-payments' ), $primary_currency ) ); ?></div>
 							<div class="hp-chart-head__meta"><?php echo esc_html( $r['label'] ); ?></div>
 						</div>
 					</header>
@@ -327,13 +328,25 @@ class Handypay_Admin_Reports {
 					number_format( ( (int) $row['amount_cents'] ) / 100, 2, '.', '' ),
 					strtoupper( (string) $row['currency'] ),
 					number_format( ( (int) ( $row['amount_refunded_cents'] ?? 0 ) ) / 100, 2, '.', '' ),
-					(string) ( $row['customer_email'] ?? '' ),
-					(string) ( $row['description'] ?? '' ),
+					self::csv_safe( (string) ( $row['customer_email'] ?? '' ) ),
+					self::csv_safe( (string) ( $row['description'] ?? '' ) ),
 					(string) ( $row['session_id'] ?? '' ),
 				)
 			);
 		}
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		exit;
+	}
+
+	/**
+	 * Neutralize spreadsheet formula injection: payer-supplied text starting
+	 * with = + - @ (or a tab/CR) executes as a formula when the merchant opens
+	 * the export in Excel/Sheets. A leading apostrophe forces plain text.
+	 */
+	private static function csv_safe( $value ) {
+		if ( '' !== $value && in_array( $value[0], array( '=', '+', '-', '@', "\t", "\r" ), true ) ) {
+			return "'" . $value;
+		}
+		return $value;
 	}
 }

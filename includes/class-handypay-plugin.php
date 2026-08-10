@@ -28,6 +28,9 @@ final class Handypay_Plugin {
 
 		// One-time-per-version data migrations.
 		add_action( 'admin_init', array( $this, 'maybe_upgrade' ) );
+		// Re-register the webhook when the subscribed event list is outdated
+		// (older installs subscribed to names the backend never emits).
+		add_action( 'admin_init', array( 'Handypay_Settings', 'ensure_webhook_events_current' ) );
 
 		// Eager-load the at-rest crypto helper so Handypay_Settings::get/sanitize
 		// can use it without the autoloader race when secrets are touched early.
@@ -49,6 +52,7 @@ final class Handypay_Plugin {
 		new Handypay_Blocks();         // Gutenberg block + Elementor/Bricks button widgets
 		new Handypay_App_Shell();      // Full-screen admin sidebar + canvas (shadcn look)
 		new Handypay_Addons();         // "Add-ons" cross-promo for the plugin family
+		new Handypay_Feedback();       // Feedback submenu (emails HandyPay support)
 		new Handypay_Webhook();
 
 		// Frontend asset registration is centralised here.
@@ -103,7 +107,7 @@ final class Handypay_Plugin {
 		wp_register_style(
 			'handypay-link-page',
 			HANDYPAY_PLUGIN_URL . 'assets/css/handypay-link-page.css',
-			array( 'handypay-fonts', 'handypay-payments'),
+			array( 'handypay-fonts', 'handypay' ),
 			HANDYPAY_VERSION
 		);
 

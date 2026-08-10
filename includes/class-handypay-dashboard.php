@@ -44,7 +44,8 @@ class Handypay_Dashboard {
 		if ( 'toplevel_page_' . self::MENU_SLUG !== $hook ) {
 			return;
 		}
-		$series = Handypay_Db::daily_revenue_series( 30 );
+		$currency = Handypay_Db::primary_currency();
+		$series = Handypay_Db::daily_revenue_series( 30, $currency );
 		$labels = array();
 		$values = array();
 		foreach ( $series as $p ) {
@@ -59,8 +60,8 @@ class Handypay_Dashboard {
 			array(
 				'labels'   => $labels,
 				'values'   => $values,
-				'symbol'   => '$',
-				'currency' => 'USD',
+				'symbol'   => self::currency_symbol( $currency ),
+				'currency' => $currency,
 			)
 		);
 	}
@@ -97,33 +98,36 @@ class Handypay_Dashboard {
 		$week_start  = gmdate( 'Y-m-d 00:00:00', time() - 6 * DAY_IN_SECONDS );
 		$month_start = gmdate( 'Y-m-d 00:00:00', time() - 29 * DAY_IN_SECONDS );
 
-		$today    = Handypay_Db::aggregate_paid( $today_start );
-		$week     = Handypay_Db::aggregate_paid( $week_start );
-		$month    = Handypay_Db::aggregate_paid( $month_start );
-		$all_time = Handypay_Db::aggregate_paid( null );
+		$site_currency = Handypay_Db::primary_currency();
+		$today    = Handypay_Db::aggregate_paid( $today_start, $site_currency );
+		$week     = Handypay_Db::aggregate_paid( $week_start, $site_currency );
+		$month    = Handypay_Db::aggregate_paid( $month_start, $site_currency );
+		$all_time = Handypay_Db::aggregate_paid( null, $site_currency );
 
 		// Previous windows (same length, immediately before) for period-over-period
 		// deltas — derived by subtraction so no extra query shapes are needed.
-		$since_1d  = Handypay_Db::aggregate_paid( gmdate( 'Y-m-d 00:00:00', time() - DAY_IN_SECONDS ) );
-		$since_14d = Handypay_Db::aggregate_paid( gmdate( 'Y-m-d 00:00:00', time() - 13 * DAY_IN_SECONDS ) );
-		$since_60d = Handypay_Db::aggregate_paid( gmdate( 'Y-m-d 00:00:00', time() - 59 * DAY_IN_SECONDS ) );
+		$since_1d  = Handypay_Db::aggregate_paid( gmdate( 'Y-m-d 00:00:00', time() - DAY_IN_SECONDS ), $site_currency );
+		$since_14d = Handypay_Db::aggregate_paid( gmdate( 'Y-m-d 00:00:00', time() - 13 * DAY_IN_SECONDS ), $site_currency );
+		$since_60d = Handypay_Db::aggregate_paid( gmdate( 'Y-m-d 00:00:00', time() - 59 * DAY_IN_SECONDS ), $site_currency );
 		$prev_today = max( 0, (int) $since_1d['revenue_cents'] - (int) $today['revenue_cents'] );
 		$prev_week  = max( 0, (int) $since_14d['revenue_cents'] - (int) $week['revenue_cents'] );
 		$prev_month = max( 0, (int) $since_60d['revenue_cents'] - (int) $month['revenue_cents'] );
 
 		$recent     = Handypay_Db::list_recent( 8, 0 );
 		$breakdown  = Handypay_Db::status_breakdown();
-		$series     = Handypay_Db::daily_revenue_series( 30 );
+		$series     = Handypay_Db::daily_revenue_series( 30, $site_currency );
 		$user       = wp_get_current_user();
 		$portal     = Handypay_Settings::portal_urls();
 		$is_setup   = Handypay_Settings::is_configured();
-		$site_currency = 'USD'; // Default display currency; the per-row currency is also rendered.
+		$is_suspended = class_exists( 'Handypay_Api_Client' ) && Handypay_Api_Client::is_suspended();
 		?>
 		<div class="wrap hp-page-wrap hp-dash-wrap">
 			<header class="hp-page-head">
 				<div class="hp-page-head__titles">
 					<h1 class="hp-page-head__title"><?php esc_html_e( 'Dashboard', 'handypay-payments'); ?></h1>
-					<?php if ( $is_setup ) : ?>
+					<?php if ( $is_suspended ) : ?>
+						<span class="hp-live-chip hp-live-chip--off"><span class="hp-live-chip__dot" aria-hidden="true"></span><?php esc_html_e( 'Suspended', 'handypay-payments'); ?></span>
+					<?php elseif ( $is_setup ) : ?>
 						<span class="hp-live-chip"><span class="hp-live-chip__dot" aria-hidden="true"></span><?php esc_html_e( 'Live', 'handypay-payments'); ?></span>
 					<?php else : ?>
 						<span class="hp-live-chip hp-live-chip--off"><span class="hp-live-chip__dot" aria-hidden="true"></span><?php esc_html_e( 'Not connected', 'handypay-payments'); ?></span>
@@ -161,7 +165,7 @@ class Handypay_Dashboard {
 				<?php if ( ! Handypay_Plan::is_pro() && ! get_user_meta( get_current_user_id(), self::UPGRADE_DISMISSED_META, true ) ) : ?>
 					<div class="hp-callout hp-callout--bar">
 						<div class="hp-callout__body">
-							<p class="hp-callout__line"><strong><?php esc_html_e( 'Get reduced fees and your own branding for $20/mo.', 'handypay-payments'); ?></strong></p>
+							<p class="hp-callout__line"><strong><?php esc_html_e( 'Get reduced fees and your own branding for $29/mo.', 'handypay-payments'); ?></strong></p>
 							<p class="hp-callout__sub"><?php esc_html_e( 'Upgrade to HandyPay Pro.', 'handypay-payments'); ?></p>
 						</div>
 						<a class="hp-btn hp-btn--primary" href="<?php echo esc_url( admin_url( 'admin.php?page=' . Handypay_Admin_Plan::MENU_SLUG ) ); ?>">
@@ -340,9 +344,13 @@ class Handypay_Dashboard {
 		$fraction = str_pad( (string) ( $cents % 100 ), 2, '0', STR_PAD_LEFT );
 		?>
 		<span class="hp-money"><?php
-			echo esc_html( ( $negative ? '-' : '' ) . '$' . $whole );
+			echo esc_html( ( $negative ? '-' : '' ) . self::currency_symbol( $currency ) . $whole );
 		?><span class="hp-money__cents">.<?php echo esc_html( $fraction ); ?></span> <span class="hp-money__cur"><?php echo esc_html( strtoupper( (string) $currency ) ); ?></span></span>
 		<?php
+	}
+
+	private static function currency_symbol( $currency ) {
+		return Handypay_Settings::currency_symbol( $currency );
 	}
 
 	/** Print a period-over-period delta chip: ▲ 12% / ▼ 8% / — vs the prior window. */

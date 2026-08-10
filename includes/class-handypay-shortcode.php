@@ -28,7 +28,7 @@ class Handypay_Shortcode {
 		$atts = shortcode_atts(
 			array(
 				'amount'         => '',     // decimal, e.g. "50.00"
-				'currency'       => 'USD',
+				'currency'       => Handypay_Db::primary_currency(),
 				'description'    => '',
 				'quantity'       => 1,
 				'customer_email' => '',
@@ -180,7 +180,9 @@ class Handypay_Shortcode {
 		wp_enqueue_script( 'handypay' );
 		wp_enqueue_style( 'handypay' );
 
-		$classes = trim( 'handypay-button ' . sanitize_html_class( $atts['class'] ) );
+		// sanitize_html_class() collapses "a b" to "ab" — sanitize per class instead.
+		$extra   = implode( ' ', array_filter( array_map( 'sanitize_html_class', preg_split( '/\s+/', (string) $atts['class'] ) ) ) );
+		$classes = trim( 'handypay-button ' . $extra );
 
 		ob_start();
 		?>
@@ -206,6 +208,10 @@ class Handypay_Shortcode {
 	public function ajax_create_session() {
 		check_ajax_referer( 'handypay_create_session', 'nonce' );
 
+		if ( ! Handypay_Rate_Limit::allow( 'session' ) ) {
+			Handypay_Rate_Limit::refuse();
+		}
+
 		$token = isset( $_POST['token'] ) ? wp_unslash( $_POST['token'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 		$payload = self::verify_payload( $token );
 		if ( ! $payload ) {
@@ -230,8 +236,13 @@ class Handypay_Shortcode {
 				'success_url'    => $success_url,
 				'cancel_url'     => $cancel_url,
 				'metadata'       => array(
-					'source'   => 'wp-handypay',
-					'wp_home'  => home_url( '/' ),
+					'source'         => 'wp-handypay',
+					'order_type'     => 'pay_button',
+					'wp_home'        => home_url( '/' ),
+					'site_url'       => home_url( '/' ),
+					'plugin'         => 'handypay-payments',
+					'plugin_version' => HANDYPAY_VERSION,
+					'customer_email' => $payload['customer_email'] ?: '',
 				),
 			)
 		);
@@ -239,6 +250,11 @@ class Handypay_Shortcode {
 		if ( is_wp_error( $resp ) ) {
 			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
 				error_log( '[HandyPay] create_payment_session failed: ' . $resp->get_error_message() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			}
+			// Suspended merchant: show the customer a clean, neutral message
+			// instead of the internal support copy, and fail without a redirect.
+			if ( 'handypay_suspended' === $resp->get_error_code() ) {
+				wp_send_json_error( array( 'message' => __( 'Payments are temporarily unavailable.', 'handypay-payments') ), 403 );
 			}
 			wp_send_json_error( array( 'message' => $resp->get_error_message() ), 502 );
 		}
@@ -307,12 +323,18 @@ class Handypay_Shortcode {
 	 *  enough that a scraped token can't be replayed forever. */
 	const TOKEN_TTL_SECONDS = 1800; // 30 min
 
+	/**
+	 * Domain-separation prefix for the button-token HMAC, so the signature can
+	 * never collide with anything else derived from wp_salt('auth').
+	 */
+	const TOKEN_HMAC_CONTEXT = 'handypay/paybtn/v1|';
+
 	private static function sign_payload( array $payload ) {
 		// Stamp the payload at sign time. verify_payload() rejects stale tokens.
 		$payload['iat'] = time();
 		$payload['exp'] = time() + self::TOKEN_TTL_SECONDS;
 		$json = wp_json_encode( $payload );
-		$sig  = hash_hmac( 'sha256', $json, wp_salt( 'auth' ) );
+		$sig  = hash_hmac( 'sha256', self::TOKEN_HMAC_CONTEXT . $json, wp_salt( 'auth' ) );
 		return rtrim( strtr( base64_encode( $json ), '+/', '-_' ), '=' ) . '.' . $sig;
 	}
 
@@ -325,7 +347,7 @@ class Handypay_Shortcode {
 		if ( false === $json ) {
 			return null;
 		}
-		$expected = hash_hmac( 'sha256', $json, wp_salt( 'auth' ) );
+		$expected = hash_hmac( 'sha256', self::TOKEN_HMAC_CONTEXT . $json, wp_salt( 'auth' ) );
 		if ( ! hash_equals( $expected, (string) $sig ) ) {
 			return null;
 		}

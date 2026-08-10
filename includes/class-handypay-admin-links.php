@@ -217,7 +217,7 @@ class Handypay_Admin_Links {
 								<label for="hp-cur"><?php esc_html_e( 'Currency', 'handypay-payments'); ?></label>
 								<select id="hp-cur" name="currency" data-prev-cur>
 									<?php foreach ( self::currencies() as $code ) : ?>
-										<option value="<?php echo esc_attr( $code ); ?>" <?php selected( $v( 'currency', 'USD' ), $code ); ?>><?php echo esc_html( $code ); ?></option>
+										<option value="<?php echo esc_attr( $code ); ?>" <?php selected( $v( 'currency', Handypay_Db::primary_currency() ), $code ); ?>><?php echo esc_html( $code ); ?></option>
 									<?php endforeach; ?>
 								</select>
 							</div>
@@ -354,8 +354,8 @@ class Handypay_Admin_Links {
 		$data = array(
 			'name'              => sanitize_text_field( wp_unslash( $_POST['name'] ?? '' ) ),
 			'slug'              => sanitize_title( wp_unslash( $_POST['slug'] ?? '' ) ),
-			'amount_cents'      => Handypay_Shortcode::to_cents( sanitize_text_field( wp_unslash( $_POST['amount'] ?? '' ) ), sanitize_text_field( wp_unslash( $_POST['currency'] ?? 'USD' ) ) ),
-			'currency'          => sanitize_text_field( wp_unslash( $_POST['currency'] ?? 'USD' ) ),
+			'amount_cents'      => Handypay_Shortcode::to_cents( sanitize_text_field( wp_unslash( $_POST['amount'] ?? '' ) ), sanitize_text_field( wp_unslash( $_POST['currency'] ?? Handypay_Db::primary_currency() ) ) ),
+			'currency'          => sanitize_text_field( wp_unslash( $_POST['currency'] ?? Handypay_Db::primary_currency() ) ),
 			'description'       => isset( $_POST['description'] ) ? wp_kses_post( wp_unslash( $_POST['description'] ) ) : '',
 			'button_text'       => isset( $_POST['button_text'] ) ? sanitize_text_field( wp_unslash( $_POST['button_text'] ) ) : '',
 			'reusable'          => ! empty( $_POST['reusable'] ),
@@ -425,7 +425,7 @@ class Handypay_Admin_Links {
 	}
 
 	private static function currencies() {
-		return array( 'USD', 'CAD', 'EUR', 'GBP', 'AUD', 'JMD', 'TTD', 'BBD' );
+		return Handypay_Settings::currency_codes();
 	}
 
 	private static function to_local_dt( $mysql_utc ) {

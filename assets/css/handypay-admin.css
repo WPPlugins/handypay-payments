@@ -651,6 +651,9 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-conn--ok    { background: #ecfdf5; border-color: #bbf7d0; }
 .hp-conn--err   { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
 .hp-conn--err strong { color: #991b1b; }
+/* Suspended account: neutral amber advisory (not an alarming red). */
+.hp-conn--suspended { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+.hp-conn--suspended strong { color: #92400e; }
 
 /* WP Settings API output, restyled to feel like the rest of our pages. */
 .hp-settings-form > h2 {
@@ -1522,3 +1525,6 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-row__meta { font-size: 13.5px; font-weight: 600; color: #101318; font-variant-numeric: tabular-nums; }
 .hp-table .hp-num, .hp-reports .hp-num { text-align: right; font-variant-numeric: tabular-nums; }
 .hp-reports .hp-table-wrap { padding: 0; overflow: hidden; }
+
+/* Wordmark logo in app shell brand */
+.hp-shell__wordmark{height:18px;width:auto;display:block}

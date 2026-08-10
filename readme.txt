@@ -4,7 +4,7 @@ Tags: payments, stripe, checkout, payment links, ecommerce
 Requires at least: 6.2
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -27,7 +27,7 @@ Accept payments anywhere on your WordPress site with HandyPay. Drop a button, sh
 
 = HandyPay Pro =
 
-HandyPay Pro is an optional paid upgrade ($20/month):
+HandyPay Pro is an optional paid upgrade ($29/month):
 
 * **Reduced transaction fees** on every payment.
 * **Custom payment-page branding** — your logo, colors, and a footer message — added by the separate HandyPay Pro add-on, installed from [handypay.me](https://handypay.me).
@@ -37,7 +37,7 @@ The "Secure checkout powered by HandyPay" credit on the payment page is off by d
 = What you need =
 
 1. A HandyPay merchant account — sign up at [merchant.handypay.me](https://merchant.handypay.me/onboarding) (free).
-2. An API key from the HandyPay portal.
+2. One click to connect — HandyPay creates your API key and registers the webhook for you.
 3. Two minutes for setup.
 
 = Features =
@@ -54,11 +54,11 @@ The "Secure checkout powered by HandyPay" credit on the payment page is off by d
 
 == Installation ==
 
-1. Upload the `handypay-payments` folder to `/wp-content/plugins/` or install via the Plugins screen.
-2. Activate **HandyPay Payments** under Plugins.
-3. Go to **HandyPay → Settings**, paste your API key and webhook signing secret.
-4. Add the displayed webhook URL to your HandyPay merchant portal.
-5. Go to **HandyPay → Payment Buttons** and create your first button.
+1. Install **HandyPay Payments** from **Plugins → Add New** (search "HandyPay"), or upload the `handypay-payments` folder to `/wp-content/plugins/`. Click **Activate**.
+2. Go to **HandyPay** and click **Connect HandyPay**. Sign in at handypay.me and your store is linked in one click — we create the API key and register the webhook for you automatically. No keys to copy, no webhook to set up by hand.
+3. Go to **HandyPay → Payment Buttons** and create your first button, then drop it on any page with the block, shortcode, or your page builder.
+
+Prefer to enter credentials manually? You still can under **HandyPay → Settings**.
 
 == External services ==
 
@@ -82,6 +82,10 @@ On a HandyPay-hosted Stripe Checkout page. Customers leave your site, complete p
 = Can prices be tampered with? =
 
 No. Amounts are signed server-side when the button renders, and re-verified on the way to checkout. Customers can't modify prices via DevTools.
+
+= Which currency does the plugin use? =
+
+New payment buttons and shortcode payments default to the site's primary HandyPay payment currency. You can select another supported charge currency when creating a button. Dashboards and charts never add unlike currencies together; detailed reports remain grouped by ISO currency code.
 
 = How are webhooks verified? =
 
@@ -109,6 +113,17 @@ Wherever HandyPay supports onboarding merchants. See [handypay.me](https://handy
 6. Plan & Branding — upgrade to Pro for reduced fees + custom branding.
 
 == Changelog ==
+
+= 1.0.1 =
+* Added country-aware currency symbols and all currently enabled HandyPay merchant currencies to payment controls.
+* Payment buttons now default to the site's primary payment currency.
+* Dashboard and report charts isolate currencies instead of combining unlike amounts.
+* Fixed webhook subscriptions: the plugin now registers the event names the HandyPay API actually sends, so payments, bookings, and orders confirm automatically again. Existing sites re-register themselves on the next admin visit — no action needed.
+* Payment statuses now sync for expired checkouts and delayed (asynchronous) payment methods, and a checkout is only marked paid once the money has actually moved.
+* New: a floating Feedback button on every HandyPay screen — report an issue or idea straight to the HandyPay team and get a case reference back.
+* Plan & Billing: refresh your plan status after subscribing on the HandyPay dashboard, plus clearer past-due billing warnings.
+* Security hardening from a full audit: stricter refund amount validation with duplicate-submit protection, rate limiting on public checkout endpoints, webhook amount/site verification, an HTTPS allowlist for the API base URL, safer CSV exports, and multisite-aware uninstall.
+* Refreshed the HandyPay logo across the plugin to match the current brand icon.
 
 = 1.0.0 =
 * First stable release.

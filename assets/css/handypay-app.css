@@ -36,6 +36,17 @@ body.handypay-app #wpbody-content {
 	background: var(--hp-canvas);
 	min-height: 100vh;
 }
+/* Account-suspended notice rendered by the app shell (admin_notices is stripped
+   on these screens). Lives in #wpbody, before #wpbody-content, so it clears the
+   fixed sidebar and lines up with the canvas content. */
+body.handypay-app .handypay-shell-notice {
+	box-sizing: border-box;
+	padding: 24px 34px 0 calc(var(--hp-navw) + 36px);
+	background: var(--hp-canvas);
+}
+body.handypay-app .handypay-shell-notice .notice {
+	margin: 0;
+}
 
 /* ── Fullscreen setup wizard (no sidebar — LatePoint-style takeover) ─────── */
 body.handypay-app.handypay-wizard-full #wpbody-content {

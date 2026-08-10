@@ -82,7 +82,9 @@ class Handypay_Blocks {
 
 		$str = '[handypay_pay';
 		foreach ( $out as $k => $v ) {
-			$str .= ' ' . $k . '="' . esc_attr( $v ) . '"';
+			// esc_attr() leaves square brackets alone, so a "]" in a builder text
+			// field would terminate the shortcode early — strip both brackets.
+			$str .= ' ' . $k . '="' . esc_attr( str_replace( array( '[', ']' ), '', (string) $v ) ) . '"';
 		}
 		$str .= ']';
 		return $str;
@@ -107,7 +109,16 @@ class Handypay_Blocks {
 				$fonts[] = array( 'value' => $f['id'], 'label' => $f['label'] . ' — ' . $f['group'] );
 			}
 		}
-		wp_localize_script( 'handypay-block', 'HandypayBlockData', array( 'fonts' => $fonts ) );
+		$primary_currency = Handypay_Db::primary_currency();
+		wp_localize_script(
+			'handypay-block',
+			'HandypayBlockData',
+			array(
+				'fonts'           => $fonts,
+				'currency'        => $primary_currency,
+				'currencyOptions' => Handypay_Settings::currency_codes(),
+			)
+		);
 
 		register_block_type(
 			self::BLOCK,
@@ -117,7 +128,7 @@ class Handypay_Blocks {
 				'render_callback' => array( $this, 'render_block' ),
 				'attributes'      => array(
 					'amount'      => array( 'type' => 'string', 'default' => '' ),
-					'currency'    => array( 'type' => 'string', 'default' => 'USD' ),
+					'currency'    => array( 'type' => 'string', 'default' => $primary_currency ),
 					'description' => array( 'type' => 'string', 'default' => '' ),
 					'buttonText'  => array( 'type' => 'string', 'default' => '' ),
 					'link'        => array( 'type' => 'string', 'default' => '' ),

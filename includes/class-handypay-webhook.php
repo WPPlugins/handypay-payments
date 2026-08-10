@@ -55,21 +55,21 @@ class Handypay_Webhook {
 		$type = (string) $event['type'];
 		$data = isset( $event['data'] ) && is_array( $event['data'] ) ? $event['data'] : array();
 
-		// Defense-in-depth: dedupe by event ID via transient cache.
-		// (The backend should already dedupe, but a retry storm shouldn't
-		// double-increment use_count or fire 'paid' actions twice.)
+		// Defense-in-depth: dedupe by event ID. The backend always sends one;
+		// an event without it can't be deduped, so it isn't processed at all.
 		$event_id = isset( $event['id'] ) ? (string) $event['id'] : '';
-		if ( '' !== $event_id ) {
-			$key = 'handypay_evt_' . md5( $event_id );
-			if ( get_transient( $key ) ) {
-				return new WP_REST_Response( array( 'received' => true, 'dedup' => true ), 200 );
-			}
-			set_transient( $key, 1, DAY_IN_SECONDS );
+		if ( '' === $event_id ) {
+			return new WP_REST_Response( array( 'error' => 'missing_event_id' ), 400 );
+		}
+		$dedupe_key = 'handypay_evt_' . md5( $event_id );
+		if ( get_transient( $dedupe_key ) ) {
+			return new WP_REST_Response( array( 'received' => true, 'dedup' => true ), 200 );
 		}
 
 		// Allow other plugins to hook in (the booking plugin will use this).
+		// The dynamic suffix is constrained to safe hook characters.
 		do_action( 'handypay_webhook_event', $type, $data, $event );
-		do_action( 'handypay_webhook_event_' . $type, $data, $event );
+		do_action( 'handypay_webhook_event_' . preg_replace( '/[^a-z0-9._-]/', '', strtolower( $type ) ), $data, $event );
 
 		// Update plan cache when subscription events arrive.
 		if ( 0 === strpos( (string) $type, 'pro-subscription.' ) || 0 === strpos( (string) $type, 'subscription.' ) ) {
@@ -80,23 +80,63 @@ class Handypay_Webhook {
 		$session_id = self::pluck_session_id( $type, $data );
 		if ( $session_id ) {
 			$status = self::map_event_to_status( $type );
+			// Delayed-notification methods (bank debits etc.): the session
+			// completes before money moves. Leave the row pending — the
+			// async_payment_succeeded / async_payment_failed event settles it.
+			if ( 'checkout.session.completed' === $type && 'unpaid' === (string) ( $data['payment_status'] ?? '' ) ) {
+				$status = null;
+			}
 			if ( $status ) {
+				$row = Handypay_Db::find_by_session( $session_id );
+				// Before honouring a paid flip, check the event against the row
+				// recorded at checkout: same amount, same currency, and — when
+				// the metadata carries it — the same site. One HandyPay account
+				// can serve several WP sites; every site's endpoint receives
+				// every event, and each must only act on its own sessions.
+				if ( $row && 'paid' === $status && ! self::event_matches_row( $data, $row ) ) {
+					set_transient( $dedupe_key, 1, WEEK_IN_SECONDS );
+					return new WP_REST_Response( array( 'received' => true, 'skipped' => 'mismatch' ), 200 );
+				}
 				Handypay_Db::update_status_by_session( $session_id, $status );
 				// If this session belonged to a payment link and just got paid,
 				// bump the link's use_count so one-time / capped links retire correctly.
-				if ( 'paid' === $status ) {
-					$row = Handypay_Db::find_by_session( $session_id );
-					if ( $row && ! empty( $row['link_id'] ) ) {
-						Handypay_Links_Db::increment_use_count( (int) $row['link_id'] );
-					}
+				if ( 'paid' === $status && $row && ! empty( $row['link_id'] ) ) {
+					Handypay_Links_Db::increment_use_count( (int) $row['link_id'] );
 				}
 			}
 		}
+
+		// Mark the event processed only after the work is done — a fatal above
+		// leaves the marker unset, so the backend's retry can complete the job.
+		// A week (not a day) so a late replay of a captured delivery is inert.
+		set_transient( $dedupe_key, 1, WEEK_IN_SECONDS );
 
 		return new WP_REST_Response( array( 'received' => true ), 200 );
 	}
 
 	// ── Helpers ─────────────────────────────────────────────────────────────
+
+	/**
+	 * Does a (signature-valid) event actually describe the local row? Compares
+	 * amount, currency, and — when present — the originating site, each only
+	 * when the event carries the field. Sessions deliver the raw Stripe object,
+	 * so amount_total / currency / metadata.wp_home are all on `$data`.
+	 */
+	private static function event_matches_row( array $data, array $row ) {
+		if ( isset( $data['amount_total'] ) && is_numeric( $data['amount_total'] )
+			&& (int) $data['amount_total'] !== (int) $row['amount_cents'] ) {
+			return false;
+		}
+		if ( ! empty( $data['currency'] ) && ! empty( $row['currency'] )
+			&& strtoupper( (string) $data['currency'] ) !== strtoupper( (string) $row['currency'] ) ) {
+			return false;
+		}
+		$meta = isset( $data['metadata'] ) && is_array( $data['metadata'] ) ? $data['metadata'] : array();
+		if ( ! empty( $meta['wp_home'] ) && untrailingslashit( (string) $meta['wp_home'] ) !== untrailingslashit( home_url( '/' ) ) ) {
+			return false;
+		}
+		return true;
+	}
 
 	/**
 	 * Constant-time signature verification. Accepts either "sha256=<hex>" or bare "<hex>".
@@ -118,6 +158,12 @@ class Handypay_Webhook {
 		if ( ! empty( $data['session_id'] ) ) {
 			return (string) $data['session_id'];
 		}
+		// The backend delivers the raw Stripe object as `data`; for
+		// checkout.session.* events that object IS the session, so its own id
+		// (cs_…) is the session id.
+		if ( ! empty( $data['id'] ) && 0 === strpos( $type, 'checkout.session.' ) ) {
+			return (string) $data['id'];
+		}
 		if ( ! empty( $data['id'] ) && false !== strpos( $type, 'payment-session' ) ) {
 			return (string) $data['id'];
 		}
@@ -133,12 +179,14 @@ class Handypay_Webhook {
 		switch ( $type ) {
 			case 'payment-session.completed':
 			case 'checkout.session.completed':
+			case 'checkout.session.async_payment_succeeded':
 			case 'payment_intent.succeeded':
 				return 'paid';
 			case 'payment-session.expired':
 			case 'checkout.session.expired':
 				return 'expired';
 			case 'payment-session.failed':
+			case 'checkout.session.async_payment_failed':
 			case 'payment_intent.payment_failed':
 				return 'failed';
 			case 'charge.refunded':
