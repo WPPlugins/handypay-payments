@@ -4,7 +4,7 @@ Tags: payments, stripe, checkout, payment links, ecommerce
 Requires at least: 6.2
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -113,6 +113,21 @@ Wherever HandyPay supports onboarding merchants. See [handypay.me](https://handy
 6. Plan & Branding — upgrade to Pro for reduced fees + custom branding.
 
 == Changelog ==
+
+= 1.2.0 =
+* Subscription lifecycle webhooks: the plugin now subscribes to customer.subscription.created/updated/deleted, invoice.paid, and invoice.payment_failed, so HandyPay for WooCommerce sees renewals, failed renewals, and cancellations. Existing sites re-register their endpoint on the next admin visit.
+* Fixed: a customer's subscription event could be mistaken for this site's own HandyPay Pro billing and change the plan status. Plan updates now come only from pro-subscription events and the plan refresh button.
+* API client: fetch, list, cancel, resume, and open the customer manage page for subscriptions; subscription checkouts accept trial days, a saved customer, and one-time sign-up items.
+* Add-ons hub recognises HandyPay for WooCommerce by its real plugin folder and links to it for subscriptions.
+
+= 1.1.0 =
+* Added recurring checkout API support for HandyPay for WooCommerce subscriptions.
+* Test mode is real: separate Live and Test API key slots (both encrypted), a working mode switch, and per-mode webhook secrets. Keys pasted into the wrong slot are sorted automatically by their prefix, and installs holding a test key in the single slot migrate on update.
+* Merchants who have not finished HandyPay onboarding default into test mode (a mode you choose by hand always wins), with an orange notice on HandyPay screens naming the 4242 4242 4242 4242 test card.
+* Test payments are tagged TEST in the Payments list and excluded from every KPI, report, chart, and CSV, so test money never mixes into real totals. Test webhook events can never change live payments.
+* Payments can be dismissed and restored, with a dismissed view - handy for decluttering after testing.
+* Refund honesty: the Payments screen now respects the API's refund status instead of recording success blindly; failed refunds change nothing and say so.
+* New dashboard service hub: live system status, the latest HandyPay product updates, help and support entry points, and your payout bank account at a glance with a direct link to add or manage it.
 
 = 1.0.1 =
 * Added country-aware currency symbols and all currently enabled HandyPay merchant currencies to payment controls.

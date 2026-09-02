@@ -45,6 +45,8 @@ class Handypay_Db {
 			description TEXT NULL,
 			customer_email VARCHAR(191) NULL,
 			metadata LONGTEXT NULL,
+			livemode TINYINT(1) NOT NULL DEFAULT 1,
+			dismissed_at DATETIME NULL,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
@@ -84,6 +86,8 @@ class Handypay_Db {
 			'description'    => isset( $data['description'] ) ? (string) $data['description'] : null,
 			'customer_email' => isset( $data['customer_email'] ) ? (string) $data['customer_email'] : null,
 			'metadata'       => isset( $data['metadata'] ) ? wp_json_encode( $data['metadata'] ) : null,
+			// Which world minted this session; reports and KPIs only count live.
+			'livemode'       => Handypay_Settings::is_test_mode() ? 0 : 1,
 			'created_at'     => $now,
 			'updated_at'     => $now,
 		);
@@ -117,39 +121,61 @@ class Handypay_Db {
 		);
 	}
 
-	public static function list_recent( $limit = 50, $offset = 0, $search = '' ) {
+	public static function list_recent( $limit = 50, $offset = 0, $search = '', $show_dismissed = false ) {
 		global $wpdb;
 		$table  = self::table_name();
 		$limit  = max( 1, min( 200, (int) $limit ) );
 		$offset = max( 0, (int) $offset );
 		$search = trim( (string) $search );
+		// Dismissed rows live in their own view, exactly like the portal.
+		$vis = $show_dismissed ? 'dismissed_at IS NOT NULL' : 'dismissed_at IS NULL';
 		if ( '' !== $search ) {
 			$like = '%' . $wpdb->esc_like( $search ) . '%';
 			return $wpdb->get_results(
 				$wpdb->prepare(
-					"SELECT * FROM {$table} WHERE description LIKE %s OR customer_email LIKE %s OR session_id LIKE %s ORDER BY created_at DESC LIMIT %d OFFSET %d",
+					"SELECT * FROM {$table} WHERE {$vis} AND (description LIKE %s OR customer_email LIKE %s OR session_id LIKE %s) ORDER BY created_at DESC LIMIT %d OFFSET %d",
 					$like, $like, $like, $limit, $offset
 				),
 				ARRAY_A
 			);
 		}
 		return $wpdb->get_results(
-			$wpdb->prepare( "SELECT * FROM {$table} ORDER BY created_at DESC LIMIT %d OFFSET %d", $limit, $offset ),
+			$wpdb->prepare( "SELECT * FROM {$table} WHERE {$vis} ORDER BY created_at DESC LIMIT %d OFFSET %d", $limit, $offset ),
 			ARRAY_A
 		);
 	}
 
-	public static function count_all( $search = '' ) {
+	public static function count_all( $search = '', $show_dismissed = false ) {
 		global $wpdb;
 		$table  = self::table_name();
 		$search = trim( (string) $search );
+		$vis    = $show_dismissed ? 'dismissed_at IS NOT NULL' : 'dismissed_at IS NULL';
 		if ( '' !== $search ) {
 			$like = '%' . $wpdb->esc_like( $search ) . '%';
 			return (int) $wpdb->get_var(
-				$wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE description LIKE %s OR customer_email LIKE %s OR session_id LIKE %s", $like, $like, $like )
+				$wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE {$vis} AND (description LIKE %s OR customer_email LIKE %s OR session_id LIKE %s)", $like, $like, $like )
 			);
 		}
-		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE {$vis}" );
+	}
+
+	/** How many rows the admin has dismissed (for the toggle link). */
+	public static function count_dismissed() {
+		global $wpdb;
+		$table = self::table_name();
+		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE dismissed_at IS NOT NULL" );
+	}
+
+	public static function set_dismissed( $id, $dismissed ) {
+		global $wpdb;
+		return $wpdb->update(
+			self::table_name(),
+			array(
+				'dismissed_at' => $dismissed ? current_time( 'mysql', true ) : null,
+				'updated_at'   => current_time( 'mysql', true ),
+			),
+			array( 'id' => (int) $id )
+		);
 	}
 
 	/** Currency used by the dashboard's single-currency KPI and chart views. */
@@ -157,7 +183,7 @@ class Handypay_Db {
 		global $wpdb;
 		$table = self::table_name();
 		$value = $wpdb->get_var(
-			"SELECT currency FROM {$table} WHERE status = 'paid' GROUP BY currency ORDER BY COUNT(*) DESC, MAX(created_at) DESC LIMIT 1"
+			"SELECT currency FROM {$table} WHERE status = 'paid' AND livemode = 1 GROUP BY currency ORDER BY COUNT(*) DESC, MAX(created_at) DESC LIMIT 1"
 		);
 		if ( ! $value && function_exists( 'get_woocommerce_currency' ) ) {
 			$value = get_woocommerce_currency();
@@ -182,7 +208,7 @@ class Handypay_Db {
 				$wpdb->prepare(
 					"SELECT COALESCE(SUM(amount_cents),0) AS revenue_cents, COUNT(*) AS cnt
 					 FROM {$table}
-						 WHERE status = 'paid' AND currency = %s AND created_at >= %s",
+						 WHERE status = 'paid' AND livemode = 1 AND currency = %s AND created_at >= %s",
 					$currency, $since_mysql
 				),
 				ARRAY_A
@@ -192,7 +218,7 @@ class Handypay_Db {
 				$wpdb->prepare(
 					"SELECT COALESCE(SUM(amount_cents),0) AS revenue_cents, COUNT(*) AS cnt
 					 FROM {$table}
-					 WHERE status = 'paid' AND currency = %s",
+					 WHERE status = 'paid' AND livemode = 1 AND currency = %s",
 					$currency
 				),
 				ARRAY_A
@@ -223,7 +249,7 @@ class Handypay_Db {
 			$wpdb->prepare(
 				"SELECT DATE(created_at) AS day, SUM(amount_cents) AS revenue_cents, COUNT(*) AS cnt
 				 FROM {$table}
-					 WHERE status = 'paid' AND currency = %s AND created_at >= %s
+					 WHERE status = 'paid' AND livemode = 1 AND currency = %s AND created_at >= %s
 				 GROUP BY DATE(created_at)
 				 ORDER BY day ASC",
 					$currency, $since
@@ -287,7 +313,7 @@ class Handypay_Db {
 				SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) AS paid_count,
 				COUNT(*) AS total_count
 			FROM {$table}
-			WHERE 1=1{$where}
+			WHERE livemode = 1{$where}
 			GROUP BY currency
 			ORDER BY revenue_cents DESC";
 		$rows = $params ? $wpdb->get_results( $wpdb->prepare( $sql, $params ), ARRAY_A ) : $wpdb->get_results( $sql, ARRAY_A );
@@ -337,7 +363,7 @@ class Handypay_Db {
 			$wpdb->prepare(
 				"SELECT DATE(created_at) AS day, SUM(amount_cents) AS revenue_cents, COUNT(*) AS cnt
 				 FROM {$table}
-				 WHERE status = 'paid' AND created_at >= %s AND created_at < %s AND currency = %s
+				 WHERE status = 'paid' AND livemode = 1 AND created_at >= %s AND created_at < %s AND currency = %s
 				 GROUP BY DATE(created_at) ORDER BY day ASC",
 				$start_mysql, $end_mysql, $currency
 			),

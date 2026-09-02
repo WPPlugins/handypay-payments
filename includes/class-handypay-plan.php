@@ -53,9 +53,13 @@ class Handypay_Plan {
 	 * (payload: { subscriptionId, status, ... } — subscription-webhooks.ts).
 	 */
 	public static function handle_webhook( $type, array $data ) {
+		// Only pro-subscription.* events describe THIS merchant's plan. The
+		// plain subscription.* names are the merchant's customers subscribing
+		// to the merchant (HandyPay for WooCommerce) and are ignored here.
+		if ( 0 !== strpos( (string) $type, 'pro-subscription.' ) ) {
+			return;
+		}
 		switch ( $type ) {
-			case 'subscription.activated':
-			case 'subscription.payment_succeeded':
 			case 'pro-subscription.activated':
 			case 'pro-subscription.renewed':
 				self::update_state(
@@ -67,13 +71,11 @@ class Handypay_Plan {
 				);
 				break;
 
-			case 'subscription.canceled':
 			case 'pro-subscription.cancelled':
 			case 'pro-subscription.ended':
 				self::update_state( array( 'status' => 'free' ) );
 				break;
 
-			case 'subscription.payment_failed':
 			case 'pro-subscription.past_due':
 				self::update_state( array( 'status' => 'past_due' ) );
 				break;

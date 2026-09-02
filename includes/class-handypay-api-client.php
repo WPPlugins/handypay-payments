@@ -24,7 +24,8 @@ class Handypay_Api_Client {
 
 	public function __construct( $base = null, $key = null ) {
 		$this->base = rtrim( $base ?: Handypay_Settings::get( 'api_base', HANDYPAY_API_BASE_DEFAULT ), '/' );
-		$this->key  = $key ?: Handypay_Settings::get( 'api_key', '' );
+		// The mode toggle decides which world every call operates in.
+		$this->key  = $key ?: Handypay_Settings::active_api_key();
 	}
 
 	/** Cached: true when the backend has reported this account as suspended. */
@@ -104,11 +105,73 @@ class Handypay_Api_Client {
 			'metadata'       => $args['metadata'] ?? array(),
 		);
 
-		if ( ! empty( $args['customer_email'] ) ) {
+		if ( ! empty( $args['customer_id'] ) ) {
+			$body['customer_id'] = (string) $args['customer_id'];
+		} elseif ( ! empty( $args['customer_email'] ) ) {
 			$body['customer_email'] = (string) $args['customer_email'];
+		}
+		if ( isset( $args['trial_period_days'] ) && (int) $args['trial_period_days'] > 0 ) {
+			$body['trial_period_days'] = (int) $args['trial_period_days'];
+		}
+		// One-time charges billed on the first invoice only (sign-up fee,
+		// shipping charged once). Each: name, amount_cents, optional quantity.
+		if ( ! empty( $args['setup_items'] ) && is_array( $args['setup_items'] ) ) {
+			$body['setup_items'] = array_values( $args['setup_items'] );
 		}
 
 		return $this->request( 'POST', '/v1/subscription-sessions', $body );
+	}
+
+	/**
+	 * GET /v1/subscriptions/{id} — one subscription, any status.
+	 */
+	public function get_subscription( $subscription_id ) {
+		return $this->request( 'GET', '/v1/subscriptions/' . rawurlencode( (string) $subscription_id ) );
+	}
+
+	/**
+	 * GET /v1/subscriptions — list. Args: status (active|past_due|canceled|
+	 * trialing|unpaid|all), customer (cus_…), limit, starting_after.
+	 */
+	public function list_subscriptions( array $args = array() ) {
+		$query = array();
+		foreach ( array( 'status', 'customer', 'limit', 'starting_after' ) as $key ) {
+			if ( isset( $args[ $key ] ) && '' !== (string) $args[ $key ] ) {
+				$query[ $key ] = (string) $args[ $key ];
+			}
+		}
+		$path = '/v1/subscriptions' . ( $query ? '?' . http_build_query( $query ) : '' );
+		return $this->request( 'GET', $path );
+	}
+
+	/**
+	 * POST /v1/subscriptions/{id}/cancel — at period end by default; pass
+	 * false to end the subscription immediately.
+	 */
+	public function cancel_subscription( $subscription_id, $at_period_end = true ) {
+		return $this->request(
+			'POST',
+			'/v1/subscriptions/' . rawurlencode( (string) $subscription_id ) . '/cancel',
+			array( 'at_period_end' => (bool) $at_period_end )
+		);
+	}
+
+	/** POST /v1/subscriptions/{id}/resume — undo a scheduled cancellation. */
+	public function resume_subscription( $subscription_id ) {
+		return $this->request( 'POST', '/v1/subscriptions/' . rawurlencode( (string) $subscription_id ) . '/resume', array() );
+	}
+
+	/**
+	 * POST /v1/subscriptions/{id}/portal-session — a signed "manage my
+	 * subscription" URL (update card, cancel) for the subscription's customer.
+	 * Returns array{ url: string }.
+	 */
+	public function create_subscription_portal_session( $subscription_id, $return_url = '' ) {
+		$body = array();
+		if ( $return_url ) {
+			$body['return_url'] = (string) $return_url;
+		}
+		return $this->request( 'POST', '/v1/subscriptions/' . rawurlencode( (string) $subscription_id ) . '/portal-session', $body );
 	}
 
 	/**
@@ -176,9 +239,14 @@ class Handypay_Api_Client {
 	 * @return array|WP_Error  { id, status, amount_cents, currency } on success.
 	 */
 	public function create_refund( array $args ) {
-		$body = array(
-			'session_id' => (string) ( $args['session_id'] ?? '' ),
-		);
+		$body = array();
+		if ( ! empty( $args['session_id'] ) ) {
+			$body['session_id'] = (string) $args['session_id'];
+		}
+		// Renewal charges have no checkout session; refund by PaymentIntent.
+		if ( ! empty( $args['payment_intent_id'] ) ) {
+			$body['payment_intent'] = (string) $args['payment_intent_id'];
+		}
 		if ( ! empty( $args['amount_cents'] ) ) {
 			$body['amount'] = (int) $args['amount_cents'];
 		}

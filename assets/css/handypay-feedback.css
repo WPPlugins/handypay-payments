@@ -54,11 +54,11 @@
 	border-bottom: 1px solid #f0f1f4;
 }
 .hpfb-panel__title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
-.hpfb-panel__sub { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: #6b7280; }
+.hpfb-panel__sub { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: #2f353d; }
 .hpfb-close {
 	border: 0;
 	background: transparent;
-	color: #9aa1ab;
+	color: #5f6670;
 	font-size: 20px;
 	line-height: 1;
 	cursor: pointer;
@@ -69,9 +69,9 @@
 
 .hpfb-form { padding: 16px 20px 18px; }
 .hpfb-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.hpfb-label { display: block; margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: #374151; }
+.hpfb-label { display: block; margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: #2f353d; }
 .hpfb-form .hpfb-label:first-child { margin-top: 0; }
-.hpfb-count { font-size: 11px; color: #9aa1ab; font-variant-numeric: tabular-nums; }
+.hpfb-count { font-size: 11px; color: #5f6670; font-variant-numeric: tabular-nums; }
 
 .hpfb-input {
 	width: 100%;
@@ -133,13 +133,13 @@
 	font-weight: 700;
 }
 .hpfb-success__title { margin: 12px 0 0; font-size: 15px; font-weight: 600; }
-.hpfb-success__body { margin: 6px 0 0; font-size: 13px; line-height: 1.55; color: #6b7280; }
+.hpfb-success__body { margin: 6px 0 0; font-size: 13px; line-height: 1.55; color: #2f353d; }
 .hpfb-success__ref {
 	margin: 12px 0 0;
 	padding: 8px 10px;
 	border-radius: 8px;
 	background: #f4f5f7;
-	color: #6b7280;
+	color: #2f353d;
 	font-family: Menlo, Consolas, monospace;
 	font-size: 11px;
 	word-break: break-all;

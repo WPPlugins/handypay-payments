@@ -35,15 +35,24 @@ class Handypay_Webhook {
 	}
 
 	public function handle( WP_REST_Request $request ) {
-		$secret = (string) Handypay_Settings::get( 'webhook_secret', '' );
-		if ( '' === $secret ) {
+		$live_secret = (string) Handypay_Settings::get( 'webhook_secret', '' );
+		$test_secret = (string) Handypay_Settings::get( 'test_webhook_secret', '' );
+		if ( '' === $live_secret && '' === $test_secret ) {
 			return new WP_REST_Response( array( 'error' => 'webhook_not_configured' ), 503 );
 		}
 
 		$raw = $request->get_body();
 		$sig_header = (string) $request->get_header( 'x_handypay_signature' );
 
-		if ( ! self::verify_signature( $raw, $sig_header, $secret ) ) {
+		// Live and test endpoints share this URL but sign with different
+		// secrets; which secret verifies tells us which world sent the event.
+		$livemode = null;
+		if ( '' !== $live_secret && self::verify_signature( $raw, $sig_header, $live_secret ) ) {
+			$livemode = 1;
+		} elseif ( '' !== $test_secret && self::verify_signature( $raw, $sig_header, $test_secret ) ) {
+			$livemode = 0;
+		}
+		if ( null === $livemode ) {
 			return new WP_REST_Response( array( 'error' => 'invalid_signature' ), 401 );
 		}
 
@@ -68,11 +77,15 @@ class Handypay_Webhook {
 
 		// Allow other plugins to hook in (the booking plugin will use this).
 		// The dynamic suffix is constrained to safe hook characters.
-		do_action( 'handypay_webhook_event', $type, $data, $event );
+		// Fourth arg: 1 = live event, 0 = test event (derived from the secret).
+		do_action( 'handypay_webhook_event', $type, $data, $event, $livemode );
 		do_action( 'handypay_webhook_event_' . preg_replace( '/[^a-z0-9._-]/', '', strtolower( $type ) ), $data, $event );
 
-		// Update plan cache when subscription events arrive.
-		if ( 0 === strpos( (string) $type, 'pro-subscription.' ) || 0 === strpos( (string) $type, 'subscription.' ) ) {
+		// Update the Pro plan cache only from this site's own billing events.
+		// Merchant-customer subscription events (customer.subscription.*,
+		// invoice.*, and the subscription.* aliases) belong to add-ons such as
+		// HandyPay for WooCommerce and must never touch the plan status.
+		if ( 0 === strpos( (string) $type, 'pro-subscription.' ) ) {
 			Handypay_Plan::handle_webhook( $type, $data );
 		}
 
@@ -96,6 +109,12 @@ class Handypay_Webhook {
 				if ( $row && 'paid' === $status && ! self::event_matches_row( $data, $row ) ) {
 					set_transient( $dedupe_key, 1, WEEK_IN_SECONDS );
 					return new WP_REST_Response( array( 'received' => true, 'skipped' => 'mismatch' ), 200 );
+				}
+				// A test event must never flip a live row (or vice versa); the
+				// worlds share this endpoint but nothing else.
+				if ( $row && isset( $row['livemode'] ) && (int) $row['livemode'] !== (int) $livemode ) {
+					set_transient( $dedupe_key, 1, WEEK_IN_SECONDS );
+					return new WP_REST_Response( array( 'received' => true, 'skipped' => 'mode_mismatch' ), 200 );
 				}
 				Handypay_Db::update_status_by_session( $session_id, $status );
 				// If this session belonged to a payment link and just got paid,

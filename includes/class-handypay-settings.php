@@ -23,7 +23,7 @@ class Handypay_Settings {
 	 * older re-register their endpoint on the next admin page load, replacing a
 	 * subscription to stale event names with the current list.
 	 */
-	const WEBHOOK_EVENTS_REV        = 2;
+	const WEBHOOK_EVENTS_REV        = 3;
 	const WEBHOOK_EVENTS_REV_OPTION = 'handypay_webhook_events_rev';
 
 	/** Currencies available across HandyPay's enabled merchant countries. */
@@ -91,8 +91,13 @@ class Handypay_Settings {
 		return array(
 			'api_base'         => HANDYPAY_API_BASE_DEFAULT,
 			'api_key'          => '',
+			'test_api_key'     => '',
 			'webhook_secret'   => '',
+			'test_webhook_secret' => '',
 			'test_mode'        => 0,
+			// '' = never chose; 'live' | 'test' = the admin's explicit pick.
+			// The onboarding-based default only applies while this is ''.
+			'mode_choice'      => '',
 			'success_page_id'  => 0,
 			'cancel_page_id'   => 0,
 			'button_text'      => __( 'Pay with HandyPay', 'handypay-payments'),
@@ -137,18 +142,135 @@ class Handypay_Settings {
 		if ( 'api_key' === $key && defined( 'HANDYPAY_API_KEY' ) ) {
 			return HANDYPAY_API_KEY;
 		}
+		if ( 'test_api_key' === $key && defined( 'HANDYPAY_TEST_API_KEY' ) ) {
+			return HANDYPAY_TEST_API_KEY;
+		}
 		if ( 'webhook_secret' === $key && defined( 'HANDYPAY_WEBHOOK_SECRET' ) ) {
 			return HANDYPAY_WEBHOOK_SECRET;
 		}
 		$value = isset( $all[ $key ] ) ? $all[ $key ] : $fallback;
 		// Transparently decrypt secrets if encryption was applied at save-time.
-		if ( in_array( $key, array( 'api_key', 'webhook_secret' ), true ) ) {
+		if ( in_array( $key, array( 'api_key', 'test_api_key', 'webhook_secret', 'test_webhook_secret' ), true ) ) {
 			if ( ! class_exists( 'Handypay_Crypto' ) ) {
 				require_once HANDYPAY_PLUGIN_DIR . 'includes/class-handypay-crypto.php';
 			}
 			return Handypay_Crypto::decrypt( (string) $value );
 		}
 		return $value;
+	}
+
+	/** Whether the whole integration runs against the merchant's test account. */
+	public static function is_test_mode() {
+		return (bool) self::get( 'test_mode', 0 );
+	}
+
+	/** The key every API call should use for the current mode. */
+	public static function active_api_key() {
+		return self::is_test_mode()
+			? (string) self::get( 'test_api_key', '' )
+			: (string) self::get( 'api_key', '' );
+	}
+
+	/** The webhook signing secret slot for the current mode. */
+	public static function active_webhook_secret_key() {
+		return self::is_test_mode() ? 'test_webhook_secret' : 'webhook_secret';
+	}
+
+	/**
+	 * One-time migration: installs that pasted an hp_test_ key into the single
+	 * key slot get it moved to the test slot with test mode switched on, so
+	 * the dual-slot model never breaks an existing connection.
+	 */
+	public static function maybe_migrate_key_modes() {
+		if ( get_option( 'handypay_key_modes_migrated' ) ) {
+			return;
+		}
+		$live = (string) self::get( 'api_key', '' );
+		if ( 0 === strpos( $live, 'hp_test_' ) && ! self::get( 'test_api_key', '' ) ) {
+			$opt = get_option( self::OPTION_NAME, self::defaults() );
+			if ( ! class_exists( 'Handypay_Crypto' ) ) {
+				require_once HANDYPAY_PLUGIN_DIR . 'includes/class-handypay-crypto.php';
+			}
+			$opt['test_api_key'] = Handypay_Crypto::encrypt( $live );
+			$opt['api_key']      = '';
+			$opt['test_mode']    = 1;
+			// Their webhook endpoint was registered with the test key, so the
+			// stored secret belongs to the test slot.
+			if ( ! empty( $opt['webhook_secret'] ) ) {
+				$opt['test_webhook_secret'] = $opt['webhook_secret'];
+				$opt['webhook_secret']      = '';
+			}
+			update_option( self::OPTION_NAME, $opt );
+		}
+		update_option( 'handypay_key_modes_migrated', 1, false );
+	}
+
+	/**
+	 * Sandbox Everywhere: keep the merchant's live-onboarding state cached and
+	 * apply the defaulting rule. Until onboarding completes, merchants who
+	 * never chose a mode run in test mode, where everything works; completing
+	 * onboarding flips the default to live once, loudly. Runs at most hourly.
+	 */
+	public static function maybe_sync_onboarding_default() {
+		if ( ! current_user_can( 'manage_options' ) || get_transient( 'handypay_onboarding_sync' ) ) {
+			return;
+		}
+		if ( '' === self::active_api_key() && '' === (string) self::get( 'test_api_key', '' ) && '' === (string) self::get( 'api_key', '' ) ) {
+			return;
+		}
+		set_transient( 'handypay_onboarding_sync', 1, HOUR_IN_SECONDS );
+
+		if ( ! class_exists( 'Handypay_Api_Client' ) ) {
+			require_once HANDYPAY_PLUGIN_DIR . 'includes/class-handypay-api-client.php';
+		}
+		$client  = new Handypay_Api_Client();
+		$account = $client->get_account();
+		if ( is_wp_error( $account ) || ! is_array( $account ) ) {
+			return;
+		}
+		$completed = ! empty( $account['onboardingCompleted'] );
+		$previous  = get_option( 'handypay_onboarding_completed', null );
+		update_option( 'handypay_onboarding_completed', $completed ? 1 : 0, false );
+
+		$opt = get_option( self::OPTION_NAME, self::defaults() );
+		$choice = isset( $opt['mode_choice'] ) ? (string) $opt['mode_choice'] : '';
+
+		if ( ! $completed && '' === $choice && empty( $opt['test_mode'] ) && '' !== (string) self::get( 'test_api_key', '' ) ) {
+			$opt['test_mode'] = 1;
+			update_option( self::OPTION_NAME, $opt );
+			set_transient( 'handypay_mode_defaulted_notice', 'test', 5 * MINUTE_IN_SECONDS );
+		}
+		if ( $completed && null !== $previous && ! (int) $previous && '' === $choice && ! empty( $opt['test_mode'] ) && '' !== (string) self::get( 'api_key', '' ) ) {
+			$opt['test_mode'] = 0;
+			update_option( self::OPTION_NAME, $opt );
+			set_transient( 'handypay_mode_defaulted_notice', 'live', 5 * MINUTE_IN_SECONDS );
+		}
+	}
+
+	/** Orange strip on HandyPay screens whenever test mode is on. */
+	public static function maybe_render_test_mode_banner() {
+		if ( ! current_user_can( 'manage_options' ) || ! self::is_test_mode() ) {
+			$flip = get_transient( 'handypay_mode_defaulted_notice' );
+			if ( 'live' === $flip && current_user_can( 'manage_options' ) ) {
+				delete_transient( 'handypay_mode_defaulted_notice' );
+				echo '<div class="notice notice-success"><p><strong>HandyPay:</strong> ' . esc_html__( 'You are live. Payments now settle to your real account.', 'handypay-payments' ) . '</p></div>';
+			}
+			return;
+		}
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		$on_hp  = $screen && false !== strpos( (string) $screen->id, 'handypay' );
+		if ( ! $on_hp ) {
+			return;
+		}
+		$settings_url = admin_url( 'admin.php?page=' . self::MENU_SLUG );
+		echo '<div class="notice" style="border-left-color:#f97316;background:#fff7ed;"><p><strong style="color:#c2410c;">' . esc_html__( 'Test mode', 'handypay-payments' ) . '</strong> · ';
+		echo esc_html__( 'Payments use test cards only. No real money moves. Pay with card 4242 4242 4242 4242, any future expiry, any CVC.', 'handypay-payments' );
+		if ( ! get_option( 'handypay_onboarding_completed', 0 ) ) {
+			echo ' ' . esc_html__( 'Finish HandyPay onboarding to go live.', 'handypay-payments' );
+		} else {
+			echo ' <a href="' . esc_url( $settings_url ) . '">' . esc_html__( 'Switch to live in Settings.', 'handypay-payments' ) . '</a>';
+		}
+		echo '</p></div>';
 	}
 
 	public function __construct() {
@@ -161,6 +283,9 @@ class Handypay_Settings {
 		add_action( 'admin_notices', array( __CLASS__, 'maybe_render_suspended_notice' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'maybe_render_crypto_notice' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'maybe_render_webhook_missing_notice' ) );
+		add_action( 'admin_init', array( __CLASS__, 'maybe_migrate_key_modes' ), 5 );
+		add_action( 'admin_init', array( __CLASS__, 'maybe_sync_onboarding_default' ), 20 );
+		add_action( 'admin_notices', array( __CLASS__, 'maybe_render_test_mode_banner' ), 5 );
 	}
 
 	/**
@@ -330,10 +455,10 @@ class Handypay_Settings {
 	 * Runs server-side (no CORS), so the merchant never handles a secret.
 	 */
 	private function maybe_autoregister_webhook() {
-		if ( self::get( 'webhook_secret', '' ) ) {
-			return; // already have one
+		if ( self::get( self::active_webhook_secret_key(), '' ) ) {
+			return; // already have one for this mode
 		}
-		if ( ! self::get( 'api_key', '' ) ) {
+		if ( ! self::active_api_key() ) {
 			return; // nothing to authenticate with
 		}
 
@@ -389,6 +514,15 @@ class Handypay_Settings {
 			'checkout.session.async_payment_failed',
 			'payment_intent.succeeded',
 			'payment_intent.payment_failed',
+			// Subscription lifecycle (HandyPay for WooCommerce): signup and
+			// cancellation arrive as customer.subscription.*, every renewal and
+			// every failed renewal as an invoice event. Requires an API that
+			// accepts invoice.* (September 2026 or newer).
+			'customer.subscription.created',
+			'customer.subscription.updated',
+			'customer.subscription.deleted',
+			'invoice.paid',
+			'invoice.payment_failed',
 			'charge.refunded',
 			'charge.dispute.created',
 			'charge.dispute.closed',
@@ -424,8 +558,12 @@ class Handypay_Settings {
 		if ( '' === $secret ) {
 			return;
 		}
-		$opt                   = get_option( self::OPTION_NAME, self::defaults() );
-		$opt['webhook_secret'] = Handypay_Crypto::encrypt( $secret );
+		// The endpoint was registered with the ACTIVE key, so the secret
+		// belongs to that mode's slot; events from each world verify against
+		// their own secret and that match tells the receiver the livemode.
+		$slot                = self::active_webhook_secret_key();
+		$opt                 = get_option( self::OPTION_NAME, self::defaults() );
+		$opt[ $slot ]        = Handypay_Crypto::encrypt( $secret );
 		update_option( self::OPTION_NAME, $opt );
 		update_option( self::WEBHOOK_EVENTS_REV_OPTION, self::WEBHOOK_EVENTS_REV, false );
 	}
@@ -603,11 +741,20 @@ class Handypay_Settings {
 
 		add_settings_field(
 			'api_key',
-			__( 'API key', 'handypay-payments'),
+			__( 'Live API key', 'handypay-payments'),
 			array( $this, 'field_secret' ),
 			self::MENU_SLUG,
 			'handypay_api',
 			array( 'key' => 'api_key' )
+		);
+
+		add_settings_field(
+			'test_api_key',
+			__( 'Test API key', 'handypay-payments'),
+			array( $this, 'field_secret' ),
+			self::MENU_SLUG,
+			'handypay_api',
+			array( 'key' => 'test_api_key' )
 		);
 
 		add_settings_field(
@@ -616,7 +763,7 @@ class Handypay_Settings {
 			array( $this, 'field_checkbox' ),
 			self::MENU_SLUG,
 			'handypay_api',
-			array( 'key' => 'test_mode', 'label' => __( 'Use a HandyPay test-mode API key (no real charges)', 'handypay-payments') )
+			array( 'key' => 'test_mode', 'label' => __( 'Run in test mode: checkout uses your test key, so only test cards work and no real money moves', 'handypay-payments') )
 		);
 
 		add_settings_section(
@@ -826,8 +973,21 @@ class Handypay_Settings {
 			}
 		}
 		$out['api_key']         = isset( $input['api_key'] ) ? sanitize_text_field( $input['api_key'] ) : '';
+		$out['test_api_key']    = isset( $input['test_api_key'] ) ? sanitize_text_field( $input['test_api_key'] ) : '';
 		$out['webhook_secret']  = isset( $input['webhook_secret'] ) ? sanitize_text_field( $input['webhook_secret'] ) : '';
 		$out['test_mode']       = ! empty( $input['test_mode'] ) ? 1 : 0;
+		// A key pasted into the wrong slot silently breaks the mode switch, so
+		// swap it into the right one by its prefix.
+		if ( 0 === strpos( $out['api_key'], 'hp_test_' ) && '' === $out['test_api_key'] ) {
+			$out['test_api_key'] = $out['api_key'];
+			$out['api_key']      = '';
+			add_settings_error( self::OPTION_NAME, 'handypay_key_slot', __( 'That key is a test key, so it was saved as your Test API key.', 'handypay-payments'), 'info' );
+		}
+		if ( 0 === strpos( $out['test_api_key'], 'hp_live_' ) && '' === $out['api_key'] ) {
+			$out['api_key']      = $out['test_api_key'];
+			$out['test_api_key'] = '';
+			add_settings_error( self::OPTION_NAME, 'handypay_key_slot2', __( 'That key is a live key, so it was saved as your Live API key.', 'handypay-payments'), 'info' );
+		}
 		$out['success_page_id'] = isset( $input['success_page_id'] ) ? absint( $input['success_page_id'] ) : 0;
 		$out['cancel_page_id']  = isset( $input['cancel_page_id'] ) ? absint( $input['cancel_page_id'] ) : 0;
 		$out['button_text']      = isset( $input['button_text'] ) ? sanitize_text_field( $input['button_text'] ) : $out['button_text'];
@@ -865,8 +1025,20 @@ class Handypay_Settings {
 		if ( empty( $out['api_key'] ) && ! empty( $existing['api_key'] ) ) {
 			$out['api_key'] = $existing['api_key'];
 		}
+		if ( empty( $out['test_api_key'] ) && ! empty( $existing['test_api_key'] ) ) {
+			$out['test_api_key'] = $existing['test_api_key'];
+		}
 		if ( empty( $out['webhook_secret'] ) && ! empty( $existing['webhook_secret'] ) ) {
 			$out['webhook_secret'] = $existing['webhook_secret'];
+		}
+		$out['test_webhook_secret'] = ! empty( $existing['test_webhook_secret'] ) ? $existing['test_webhook_secret'] : '';
+
+		// Flipping the toggle by hand is an explicit choice; the onboarding
+		// default must never override it again (in either direction).
+		$previous_mode      = ! empty( $existing['test_mode'] ) ? 1 : 0;
+		$out['mode_choice'] = isset( $existing['mode_choice'] ) ? (string) $existing['mode_choice'] : '';
+		if ( $out['test_mode'] !== $previous_mode ) {
+			$out['mode_choice'] = $out['test_mode'] ? 'test' : 'live';
 		}
 
 		// Encrypt at rest. Plain values entering this function get wrapped;
@@ -874,8 +1046,10 @@ class Handypay_Settings {
 		if ( ! class_exists( 'Handypay_Crypto' ) ) {
 			require_once HANDYPAY_PLUGIN_DIR . 'includes/class-handypay-crypto.php';
 		}
-		$out['api_key']        = Handypay_Crypto::encrypt( (string) $out['api_key'] );
-		$out['webhook_secret'] = Handypay_Crypto::encrypt( (string) $out['webhook_secret'] );
+		$out['api_key']             = Handypay_Crypto::encrypt( (string) $out['api_key'] );
+		$out['test_api_key']        = Handypay_Crypto::encrypt( (string) $out['test_api_key'] );
+		$out['webhook_secret']      = Handypay_Crypto::encrypt( (string) $out['webhook_secret'] );
+		$out['test_webhook_secret'] = Handypay_Crypto::encrypt( (string) $out['test_webhook_secret'] );
 
 		return $out;
 	}

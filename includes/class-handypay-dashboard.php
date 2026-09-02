@@ -286,6 +286,8 @@ class Handypay_Dashboard {
 				</section>
 			</div>
 
+			<?php Handypay_Service_Hub::render_cards(); ?>
+
 			<!-- Quick links ────────────────────────────────────────────── -->
 			<section class="hp-section">
 				<header class="hp-section__head">
@@ -297,6 +299,7 @@ class Handypay_Dashboard {
 					<a class="hp-quicklink" href="https://merchant.handypay.me/dashboard/payouts" target="_blank" rel="noopener"><?php esc_html_e( 'Payouts', 'handypay-payments'); ?> <span aria-hidden="true">↗</span></a>
 					<a class="hp-quicklink" href="https://merchant.handypay.me/dashboard/customers" target="_blank" rel="noopener"><?php esc_html_e( 'Customers', 'handypay-payments'); ?> <span aria-hidden="true">↗</span></a>
 					<a class="hp-quicklink" href="https://merchant.handypay.me/dashboard/payment-links" target="_blank" rel="noopener"><?php esc_html_e( 'Payment links', 'handypay-payments'); ?> <span aria-hidden="true">↗</span></a>
+					<a class="hp-quicklink" href="https://merchant.handypay.me/dashboard/settings/bank-accounts" target="_blank" rel="noopener"><?php esc_html_e( 'Bank account', 'handypay-payments'); ?> <span aria-hidden="true">↗</span></a>
 					<a class="hp-quicklink" href="https://merchant.handypay.me/dashboard/settings" target="_blank" rel="noopener"><?php esc_html_e( 'Settings', 'handypay-payments'); ?> <span aria-hidden="true">↗</span></a>
 				</div>
 			</section>

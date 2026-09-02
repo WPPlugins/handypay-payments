@@ -43,10 +43,10 @@
 	margin-bottom: 12px;
 }
 .handypay-card__head h2 { margin: 0; font-size: 15px; }
-.handypay-card__meta { color: #475569; font-weight: 600; }
+.handypay-card__meta { color: #2f353d; font-weight: 600; }
 .handypay-card__link { font-size: 13px; }
 
-.handypay-empty { color: #64748b; margin: 8px 0; }
+.handypay-empty { color: #2f353d; margin: 8px 0; }
 
 /* ── Dashboard ─────────────────────────────────────────────────────────── */
 
@@ -55,7 +55,7 @@
 	gap: 18px; margin: 18px 0 14px;
 }
 .handypay-dash__greeting { margin: 0; }
-.handypay-dash__sub { color: #475569; margin: 4px 0 0; }
+.handypay-dash__sub { color: #2f353d; margin: 4px 0 0; }
 .handypay-dash__actions { display: flex; gap: 8px; }
 
 .handypay-dash__notice {
@@ -81,8 +81,8 @@
 .handypay-dash__upgrade .button:hover { background: #f59e0b; border-color: #f59e0b; color: #0f172a; }
 
 /* Back-compat shim for any lingering legacy badge usage. */
-.handypay-pro-pill { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; background: #0f172a; color: #fff; font-size: 11px; font-weight: 600; }
-.handypay-pro-tag  { display: inline-flex; padding: 2px 7px; border-radius: 4px; background: #fff7ed; color: #9a3412; font-style: normal; font-size: 10px; font-weight: 700; text-transform: uppercase; box-shadow: inset 0 0 0 1px #fed7aa; }
+/* .handypay-pro-pill: styled with the shared neutral pill rules below. */
+.handypay-pro-tag  { font-style: normal; font-size: 10px; font-weight: 700; text-transform: uppercase; }
 
 .handypay-kpis {
 	display: grid;
@@ -96,9 +96,9 @@
 	border-radius: 12px;
 	padding: 16px 18px;
 }
-.handypay-kpi__label { color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+.handypay-kpi__label { color: #2f353d; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
 .handypay-kpi__value { font-size: 26px; font-weight: 700; line-height: 1.1; margin: 8px 0 4px; color: #0f172a; }
-.handypay-kpi__sub   { color: #475569; font-size: 13px; }
+.handypay-kpi__sub   { color: #2f353d; font-size: 13px; }
 
 .handypay-spark { display: block; width: 100%; height: 140px; }
 
@@ -115,7 +115,7 @@
 .handypay-list td { padding: 10px 0; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
 .handypay-list tr:last-child td { border-bottom: 0; }
 .handypay-list__title { font-weight: 600; color: #0f172a; }
-.handypay-list__sub   { color: #64748b; font-size: 12px; margin-top: 2px; }
+.handypay-list__sub   { color: #2f353d; font-size: 12px; margin-top: 2px; }
 .handypay-list__amount { text-align: right; font-weight: 600; white-space: nowrap; }
 
 .handypay-breakdown { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -132,7 +132,7 @@
 .handypay-breakdown__bar > span {
 	display: block; height: 100%; background: #0f172a; border-radius: 999px;
 }
-.handypay-breakdown__pct { color: #64748b; font-size: 12px; text-align: right; }
+.handypay-breakdown__pct { color: #2f353d; font-size: 12px; text-align: right; }
 
 .handypay-quicklinks ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .handypay-quicklinks li a { display: block; padding: 10px 12px; background: #f8fafc; border-radius: 8px; text-decoration: none; }
@@ -162,16 +162,16 @@
 	display: inline-flex;
 	align-items: center; justify-content: center;
 	background: #f1f5f9;
-	color: #475569;
+	color: #2f353d;
 	border-radius: 50%;
 	font-weight: 700;
 }
-.handypay-status-panel.is-ok    .handypay-status-panel__icon { background: #dcfce7; color: #166534; }
-.handypay-status-panel.is-error .handypay-status-panel__icon { background: #fee2e2; color: #991b1b; }
-.handypay-status-panel.is-unknown .handypay-status-panel__icon { background: #fef3c7; color: #92400e; }
+.handypay-status-panel.is-ok    .handypay-status-panel__icon { background: #fff; border: 1px solid #e4e7ec; color: #0b8e2a; }
+.handypay-status-panel.is-error .handypay-status-panel__icon { background: #fff; border: 1px solid #e4e7ec; color: #b91c1c; }
+.handypay-status-panel.is-unknown .handypay-status-panel__icon { background: #fff; border: 1px solid #e4e7ec; color: #b45309; }
 
 .handypay-status-panel__body { display: flex; flex-direction: column; line-height: 1.4; }
-.handypay-status-panel__meta { color: #64748b; font-size: 13px; }
+.handypay-status-panel__meta { color: #2f353d; font-size: 13px; }
 
 .handypay-onboard {
 	background: #fff;
@@ -182,10 +182,10 @@
 }
 
 .handypay-onboard__hero h2 { margin-top: 0; }
-.handypay-onboard__hero p  { color: #475569; margin: 6px 0 16px; }
+.handypay-onboard__hero p  { color: #2f353d; margin: 6px 0 16px; }
 
 .handypay-onboard__cta { display: flex; gap: 10px; flex-wrap: wrap; }
-.handypay-onboard__hint { margin-top: 12px; color: #64748b; font-size: 13px; }
+.handypay-onboard__hint { margin-top: 12px; color: #2f353d; font-size: 13px; }
 
 .handypay-onboard__steps {
 	list-style: none;
@@ -204,7 +204,7 @@
 	border-radius: 8px;
 }
 .handypay-onboard__steps strong { display: block; margin-bottom: 4px; }
-.handypay-onboard__steps p { margin: 0; color: #475569; }
+.handypay-onboard__steps p { margin: 0; color: #2f353d; }
 
 .handypay-onboard__step-num {
 	width: 32px; height: 32px;
@@ -231,7 +231,7 @@
 	background: #f8fafc;
 	border-radius: 8px;
 }
-.handypay-test-form .description { margin-left: 10px; color: #64748b; }
+.handypay-test-form .description { margin-left: 10px; color: #2f353d; }
 
 /* ── Plan & Billing ────────────────────────────────────────────────────── *
  * Stripe-Dashboard-style settings layout. White surfaces, hairline borders,
@@ -280,7 +280,7 @@
 	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-.hp-spp__brand-placeholder { color: #9aa1ab; font-weight: 500; }
+.hp-spp__brand-placeholder { color: #5f6670; font-weight: 500; }
 
 /* ── Setup wizard ─────────────────────────────────────────────────────── */
 /* ════ Setup wizard — fullscreen SaaS onboarding ═══════════════════════════ */
@@ -291,9 +291,7 @@
 	color: #101318;
 	margin: -10px -20px 0 -20px; /* bleed over WP admin padding */
 	min-height: calc(100vh - 32px);
-	background:
-		radial-gradient(110% 70% at 50% 0%, rgba(17,172,53,.06), transparent 62%),
-		#fff;
+	background: #fff;
 }
 body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 
@@ -306,7 +304,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-wizard__logo { display: block; width: 26px; height: 26px; }
 .hp-wizard__mark { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; color: #101318; }
 .hp-wizard__skip {
-	color: #6b7280; text-decoration: none; font-size: 13px; font-weight: 500;
+	color: #2f353d; text-decoration: none; font-size: 13px; font-weight: 500;
 	padding: 6px 12px; border-radius: 8px;
 	transition: background .12s ease, color .12s ease;
 }
@@ -316,7 +314,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-wizard__body { max-width: 600px; margin: 0 auto; padding: 64px 24px 90px; }
 .hp-wizard__head { text-align: center; margin-bottom: 44px; }
 .hp-wizard__title { margin: 0 0 10px; font-size: 38px; font-weight: 750; letter-spacing: -0.03em; line-height: 1.08; }
-.hp-wizard__lede { margin: 0 0 26px; font-size: 15.5px; color: #6b7280; }
+.hp-wizard__lede { margin: 0 0 26px; font-size: 15.5px; color: #2f353d; }
 
 /* Segmented step progress */
 .hp-wizard__progress { display: inline-flex; gap: 6px; }
@@ -326,7 +324,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 }
 .hp-wizard__seg.is-on { background: #11ac35; }
 .hp-wizard__progress-label {
-	margin: 8px 0 0; font-size: 11.5px; font-weight: 600; color: #9aa1ab;
+	margin: 8px 0 0; font-size: 11.5px; font-weight: 600; color: #5f6670;
 	text-transform: uppercase; letter-spacing: .06em;
 }
 
@@ -348,23 +346,23 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	background: #eef0f3;
 }
 .hp-wstep:last-child::before { display: none; }
-.hp-wstep.is-done::before { background: #bbf7d0; }
+.hp-wstep.is-done::before { background: #11ac35; }
 
 .hp-wstep__check {
 	position: relative; z-index: 1;
 	width: 34px; height: 34px;
 	display: inline-flex; align-items: center; justify-content: center;
 	border-radius: 50%;
-	background: #fff; color: #9aa1ab;
+	background: #fff; color: #5f6670;
 	border: 1.5px solid #d7dbe0;
 	font-weight: 700; font-size: 14px;
 }
 .hp-wstep.is-active .hp-wstep__check { background: #11ac35; border-color: #11ac35; color: #fff; box-shadow: 0 0 0 5px rgba(17,172,53,.12); }
-.hp-wstep.is-done .hp-wstep__check { background: #dcfce7; border-color: #bbf7d0; color: #166534; }
+.hp-wstep.is-done .hp-wstep__check { background: #fff; border-color: #11ac35; color: #0b8e2a; }
 
 .hp-wstep__body { padding-top: 5px; min-width: 0; }
 .hp-wstep__body strong { display: block; font-size: 15.5px; font-weight: 650; letter-spacing: -0.01em; margin-bottom: 3px; }
-.hp-wstep__body p { margin: 0; color: #6b7280; font-size: 13.5px; line-height: 1.55; }
+.hp-wstep__body p { margin: 0; color: #2f353d; font-size: 13.5px; line-height: 1.55; }
 .hp-wstep__body .hp-link { display: inline-block; margin-top: 10px; font-size: 13px; font-weight: 600; text-decoration: none; }
 
 /* Active step: lift its content into a soft card */
@@ -377,18 +375,18 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	margin-top: -6px;
 }
 .hp-wstep.is-pending .hp-wstep__body { opacity: .62; }
-.hp-wstep.is-done .hp-wstep__body strong { color: #374151; }
+.hp-wstep.is-done .hp-wstep__body strong { color: #2f353d; }
 
 .hp-wstep__cta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; }
 .hp-wstep__ok { display: inline-block; margin-top: 10px; color: #15803d; font-weight: 650; font-size: 13px; }
-.hp-wstep__signup { margin: 12px 0 0 !important; font-size: 12.5px; color: #6b7280; }
+.hp-wstep__signup { margin: 12px 0 0 !important; font-size: 12.5px; color: #2f353d; }
 .hp-wstep__signup a { color: #11ac35; font-weight: 600; text-decoration: none; }
 .hp-wstep__signup a:hover { text-decoration: underline; }
 
 /* Foot: quiet escape hatch until everything is done */
 .hp-wizard__foot { margin-top: 40px; text-align: center; }
 .hp-wizard__later {
-	color: #6b7280; font-size: 13px; font-weight: 500; text-decoration: none;
+	color: #2f353d; font-size: 13px; font-weight: 500; text-decoration: none;
 	padding: 8px 14px; border-radius: 8px;
 	transition: background .12s ease, color .12s ease;
 }
@@ -419,10 +417,10 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	max-width: 620px;
 }
 .hp-onboard__title { margin: 0 0 8px; font-size: 20px; font-weight: 600; letter-spacing: -0.015em; color: #101318; }
-.hp-onboard__lede  { margin: 0 0 20px; font-size: 14px; line-height: 1.55; color: #6b7280; max-width: 52ch; }
+.hp-onboard__lede  { margin: 0 0 20px; font-size: 14px; line-height: 1.55; color: #2f353d; max-width: 52ch; }
 .hp-onboard__cta   { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
-.hp-onboard__manual { margin: 18px 0 0; font-size: 12px; color: #9aa1ab; }
-.hp-onboard__manual strong { color: #6b7280; }
+.hp-onboard__manual { margin: 18px 0 0; font-size: 12px; color: #5f6670; }
+.hp-onboard__manual strong { color: #2f353d; }
 
 /* Inline "active" line in the webhook section. */
 .hp-inline-ok { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #15803d; margin: 0; }
@@ -477,7 +475,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	gap: 8px;
 	font-size: 12px;
 	font-weight: 600;
-	color: #6b7280;
+	color: #2f353d;
 	letter-spacing: 0.02em;
 	margin-bottom: 16px;
 }
@@ -494,7 +492,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	margin: 0 0 24px;
 	font-size: 14px;
 	line-height: 1.55;
-	color: #6b7280;
+	color: #2f353d;
 	max-width: 52ch;
 }
 .hp-connect__cta {
@@ -513,7 +511,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	align-items: center;
 	justify-content: center;
 	min-height: 120px;
-	color: #94a3b8;
+	color: #5f6670;
 	font-size: 13px;
 }
 
@@ -547,7 +545,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 }
 
 /* ── Add a metric "sub" line under the value for the dashboard KPIs. ──── */
-.hp-metric__sub { margin-top: 4px; font-size: 12px; color: #6b7280; }
+.hp-metric__sub { margin-top: 4px; font-size: 12px; color: #2f353d; }
 
 /* ── Chart panel ──────────────────────────────────────────────────────── */
 .hp-chart-panel { padding: 20px 24px 16px; }
@@ -576,28 +574,51 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-row:last-child { border-bottom: 0; }
 .hp-row__lead { flex: 1; min-width: 0; }
 .hp-row__title { font-size: 14px; font-weight: 600; color: #101318; }
-.hp-row__sub   { font-size: 12px; color: #6b7280; margin-top: 2px; }
+.hp-row__sub   { font-size: 12px; color: #2f353d; margin-top: 2px; }
 .hp-row__trail { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .hp-row__amount { font-size: 14px; font-weight: 600; color: #101318; font-variant-numeric: tabular-nums; }
 
 /* Status pill — green / amber / red lineage, no shouting. */
-.hp-status-pill {
+/* House style (matches the merchant portal): light border, white surface,
+   ink text. Status is carried by a small colored dot, never by a fill. */
+.hp-status-pill,
+.handypay-status,
+.handypay-pill,
+.handypay-pro-pill,
+.handypay-pro-tag,
+.hp-tag-quiet {
 	display: inline-flex;
 	align-items: center;
+	gap: 6px;
 	padding: 2px 8px;
-	border-radius: 4px;
-	background: #f1f5f9;
-	color: #475569;
+	border-radius: 6px;
+	background: #fff;
+	border: 1px solid #e4e7ec;
+	color: #101318;
 	font-size: 11px;
 	font-weight: 600;
 	letter-spacing: 0.02em;
+	line-height: 1.5;
+	white-space: nowrap;
 }
-.hp-status-pill--paid     { background: #ecfdf5; color: #0b8e2a; }
-.hp-status-pill--pending  { background: #fef9c3; color: #854d0e; }
-.hp-status-pill--failed   { background: #fee2e2; color: #991b1b; }
-.hp-status-pill--expired  { background: #e5e7eb; color: #374151; }
-.hp-status-pill--refunded { background: #ede9fe; color: #5b21b6; }
-.hp-status-pill--disputed { background: #ffedd5; color: #9a3412; }
+.hp-status-pill::before,
+.handypay-status::before,
+.handypay-pill::before,
+.handypay-pro-pill::before,
+.handypay-pro-tag::before {
+	content: "";
+	width: 6px; height: 6px;
+	border-radius: 50%;
+	background: #9ca3af;
+	flex: 0 0 auto;
+}
+.hp-status-pill--paid::before,     .handypay-status--paid::before,     .handypay-status--active::before, .handypay-pill--green::before { background: #11ac35; }
+.hp-status-pill--pending::before,  .handypay-status--pending::before,  .handypay-status--test::before   { background: #f59e0b; }
+.hp-status-pill--failed::before,   .handypay-status--failed::before,   .handypay-status--inactive::before { background: #dc2626; }
+.hp-status-pill--disputed::before, .handypay-status--disputed::before { background: #dc2626; }
+.hp-status-pill--refunded::before, .handypay-status--refunded::before { background: #3b82f6; }
+.hp-status-pill--expired::before,  .handypay-status--expired::before,  .handypay-status--used_up::before { background: #9ca3af; }
+.handypay-pro-pill::before, .handypay-pro-tag::before { background: #11ac35; }
 
 /* ── Breakdown ────────────────────────────────────────────────────────── */
 .hp-breakdown { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -648,8 +669,8 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	color: #425466;
 }
 .hp-conn strong { color: #101318; font-weight: 600; }
-.hp-conn--ok    { background: #ecfdf5; border-color: #bbf7d0; }
-.hp-conn--err   { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.hp-conn--ok    { background: #fff; border-color: #e4e7ec; }
+.hp-conn--err   { background: #fff; border-color: #e4e7ec; color: #991b1b; }
 .hp-conn--err strong { color: #991b1b; }
 /* Suspended account: neutral amber advisory (not an alarming red). */
 .hp-conn--suspended { background: #fffbeb; border-color: #fde68a; color: #92400e; }
@@ -665,7 +686,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 }
 .hp-settings-form > p {
 	max-width: 60ch;
-	color: #6b7280;
+	color: #2f353d;
 	font-size: 13px;
 	margin: 0 0 12px;
 }
@@ -689,7 +710,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 }
 .hp-settings-form .form-table td { padding: 16px 24px 16px 0; font-size: 13px; }
 .hp-settings-form .form-table .description {
-	color: #6b7280;
+	color: #2f353d;
 	font-size: 12px;
 	margin-top: 4px;
 }
@@ -777,7 +798,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	padding: 20px 24px;
 }
 
-.hp-muted { color: #6b7280; font-size: 13px; }
+.hp-muted { color: #2f353d; font-size: 13px; }
 
 /* ── Current plan row ──────────────────────────────────────────────────── */
 
@@ -811,14 +832,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-status-dot--on  { background: #00875a; box-shadow: 0 0 0 3px rgba(0,135,90,0.15); }
 .hp-status-dot--off { background: #6b7280; }
 
-.hp-tag-quiet {
-	font-size: 12px;
-	font-weight: 500;
-	color: #6b7280;
-	padding: 2px 8px;
-	background: #f6f9fc;
-	border-radius: 4px;
-}
+.hp-tag-quiet { font-size: 12px; font-weight: 500; }
 
 .hp-key-value {
 	display: grid;
@@ -827,7 +841,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	margin: 0;
 	font-size: 13px;
 }
-.hp-key-value dt { color: #6b7280; font-weight: 500; }
+.hp-key-value dt { color: #2f353d; font-weight: 500; }
 .hp-key-value dd { margin: 0; color: #101318; font-variant-numeric: tabular-nums; }
 
 /* ── Metric strip ──────────────────────────────────────────────────────── */
@@ -853,7 +867,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-metric__label {
 	font-size: 12px;
 	font-weight: 500;
-	color: #6b7280;
+	color: #2f353d;
 	letter-spacing: 0.01em;
 	margin-bottom: 6px;
 }
@@ -874,8 +888,8 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	gap: 24px;
 	margin-top: 12px;
 	padding: 18px 22px;
-	background: #f0fdf4;
-	border: 1px solid #bbf7d0;
+	background: #fff;
+	border: 1px solid #e4e7ec;
 	border-radius: 8px;
 }
 @media (max-width: 720px) {
@@ -892,7 +906,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-callout__sub {
 	margin: 4px 0 0;
 	font-size: 12px;
-	color: #6b7280;
+	color: #2f353d;
 	line-height: 1.55;
 }
 .hp-callout__dismiss {
@@ -904,7 +918,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	height: 28px;
 	margin-left: -8px;
 	border-radius: 7px;
-	color: #6b7280;
+	color: #2f353d;
 	font-size: 20px;
 	line-height: 1;
 	text-decoration: none;
@@ -942,7 +956,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-compare thead th {
 	font-size: 11px;
 	font-weight: 600;
-	color: #6b7280;
+	color: #2f353d;
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
 	background: #f7fafc;
@@ -1017,9 +1031,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	align-items: flex-start;
 	justify-content: center;
 	padding: 36px 28px;
-	background:
-		radial-gradient(ellipse at top, rgba(17, 172, 53, 0.04), transparent 60%),
-		#f6f7f9;
+	background: #f6f7f9;
 }
 
 /* Brand-elements panel — the floating "card" from the Assembled reference,
@@ -1033,7 +1045,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	.hp-brand-elements { border-left: 0; border-top: 1px solid #e4e7ec; }
 }
 .hp-brand-elements__title { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: #101318; }
-.hp-brand-elements__sub   { margin: 0 0 20px; font-size: 12px; color: #6b7280; line-height: 1.5; max-width: 34ch; }
+.hp-brand-elements__sub   { margin: 0 0 20px; font-size: 12px; color: #2f353d; line-height: 1.5; max-width: 34ch; }
 
 .hp-brand-elements__list { display: flex; flex-direction: column; }
 .hp-brand-el {
@@ -1079,7 +1091,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	text-decoration: none;
 	transition: border-color 120ms ease, background-color 120ms ease;
 }
-.hp-brand-el__add:hover { border-color: #11ac35; background: #f0fdf4; color: #0b8e2a; }
+.hp-brand-el__add:hover { border-color: #11ac35; background: #f6f7f9; color: #0b8e2a; }
 
 .hp-swatch {
 	display: inline-flex;
@@ -1158,7 +1170,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 
 .hp-spp__amount-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .hp-spp__amount { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; color: var(--hp-text); }
-.hp-spp__due { margin-top: 6px; font-size: 13px; color: #6b7280; }
+.hp-spp__due { margin-top: 6px; font-size: 13px; color: #2f353d; }
 .hp-spp__pdf {
 	display: inline-flex; align-items: center; gap: 4px;
 	padding: 5px 10px;
@@ -1166,13 +1178,13 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	border-radius: 7px;
 	font-size: 12px;
 	font-weight: 500;
-	color: #374151;
+	color: #2f353d;
 	white-space: nowrap;
 }
 
 .hp-spp__meta { margin: 20px 0 0; display: grid; gap: 8px; }
 .hp-spp__meta > div { display: grid; grid-template-columns: 70px 1fr; gap: 12px; font-size: 13px; }
-.hp-spp__meta dt { color: #6b7280; margin: 0; }
+.hp-spp__meta dt { color: #2f353d; margin: 0; }
 .hp-spp__meta dd { margin: 0; color: var(--hp-text); }
 
 .hp-spp__details {
@@ -1180,11 +1192,11 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	padding-top: 16px;
 	border-top: 1px solid #eceef1;
 	font-size: 13px;
-	color: #6b7280;
+	color: #2f353d;
 }
 
 .hp-spp__paytitle { margin: 0 0 16px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--hp-text); }
-.hp-spp__label { display: block; font-size: 13px; font-weight: 500; color: #374151; margin-bottom: 6px; }
+.hp-spp__label { display: block; font-size: 13px; font-weight: 500; color: #2f353d; margin-bottom: 6px; }
 
 .hp-spp__field {
 	display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -1198,7 +1210,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-spp__field-row { display: grid; grid-template-columns: 1fr 1fr; }
 .hp-spp__field-row .hp-spp__field:first-child { border-radius: 0 0 0 7px; border-top: 0; }
 .hp-spp__field-row .hp-spp__field:last-child  { border-radius: 0 0 7px 0; border-top: 0; border-left: 0; }
-.hp-spp__placeholder { font-size: 14px; color: #9aa1ab; }
+.hp-spp__placeholder { font-size: 14px; color: #5f6670; }
 .hp-spp__cvc { color: #c2c7cf; font-size: 14px; }
 
 .hp-spp__brands { display: inline-flex; gap: 3px; align-items: center; }
@@ -1237,10 +1249,10 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-spp__powered {
 	text-align: center;
 	font-size: 12px;
-	color: #9aa1ab;
+	color: #5f6670;
 	margin-top: 6px;
 }
-.hp-spp__powered strong { color: #6b7280; font-weight: 700; }
+.hp-spp__powered strong { color: #2f353d; font-weight: 700; }
 
 /* ── Branding form ─────────────────────────────────────────────────────── */
 
@@ -1261,7 +1273,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	font-weight: 600;
 	color: #101318;
 }
-.hp-branding__note { margin: 0; font-size: 13px; color: #6b7280; max-width: 60ch; }
+.hp-branding__note { margin: 0; font-size: 13px; color: #2f353d; max-width: 60ch; }
 
 .hp-branding .form-table { margin-top: 0; }
 .hp-branding .form-table th {
@@ -1273,7 +1285,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	vertical-align: middle;
 }
 .hp-branding .form-table td { padding: 12px 0; font-size: 13px; }
-.hp-branding .form-table .description { color: #6b7280; font-size: 12px; margin-top: 4px; }
+.hp-branding .form-table .description { color: #2f353d; font-size: 12px; margin-top: 4px; }
 
 .hp-branding input[type=text],
 .hp-branding input[type=url],
@@ -1353,21 +1365,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	vertical-align: middle;
 }
 
-.handypay-pill {
-	display: inline-block;
-	padding: 2px 10px;
-	border-radius: 999px;
-	background: #e2e8f0;
-	color: #334155;
-	font-size: 12px;
-	font-weight: 600;
-}
-.handypay-pill--green { background: #dcfce7; color: #166534; }
-
-.handypay-status--used_up  { background: #e5e7eb; color: #374151; }
-.handypay-status--inactive { background: #fef2f2; color: #991b1b; }
-.handypay-status--active   { background: #dcfce7; color: #166534; }
-.handypay-status--expired  { background: #fef3c7; color: #92400e; }
+.handypay-pill { font-size: 12px; }
 
 .handypay-link-form .form-table th { width: 220px; }
 
@@ -1394,24 +1392,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 
 /* ── Payments list status pills ────────────────────────────────────────── */
 
-.handypay-status {
-	display: inline-block;
-	padding: 2px 8px;
-	border-radius: 999px;
-	font-size: 11px;
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	background: #f1f5f9;
-	color: #475569;
-}
-
-.handypay-status--pending  { background: #fef9c3; color: #854d0e; }
-.handypay-status--paid     { background: #dcfce7; color: #166534; }
-.handypay-status--failed   { background: #fee2e2; color: #991b1b; }
-.handypay-status--expired  { background: #e5e7eb; color: #374151; }
-.handypay-status--refunded { background: #ede9fe; color: #5b21b6; }
-.handypay-status--disputed { background: #ffedd5; color: #9a3412; }
+.handypay-status { text-transform: uppercase; letter-spacing: 0.04em; }
 
 /* ════ Fintech dashboard refinements ═══════════════════════════════════════ */
 
@@ -1420,8 +1401,8 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-live-chip {
 	display: inline-flex; align-items: center; gap: 6px;
 	padding: 3px 10px; border-radius: 999px;
-	background: #ecfdf5; border: 1px solid #bbf7d0;
-	color: #0b8e2a; font-size: 11.5px; font-weight: 600; letter-spacing: .02em;
+	background: #fff; border: 1px solid #e4e7ec;
+	color: #101318; font-size: 11.5px; font-weight: 600; letter-spacing: .02em;
 }
 .hp-live-chip__dot { width: 7px; height: 7px; border-radius: 50%; background: #11ac35; }
 @media (prefers-reduced-motion: no-preference) {
@@ -1440,8 +1421,8 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	color: #101318; line-height: 1.1; margin: 6px 0 2px;
 	font-variant-numeric: tabular-nums lining-nums;
 }
-.hp-money__cents { font-size: .62em; font-weight: 600; color: #6b7280; }
-.hp-money__cur   { font-size: .42em; font-weight: 600; color: #9aa1ab; letter-spacing: .05em; vertical-align: 2px; }
+.hp-money__cents { font-size: .62em; font-weight: 600; color: #2f353d; }
+.hp-money__cur   { font-size: .42em; font-weight: 600; color: #5f6670; letter-spacing: .05em; vertical-align: 2px; }
 
 /* KPI sub-row: count + delta chip side by side */
 .hp-metric__sub { display: flex; align-items: center; gap: 8px; }
@@ -1451,9 +1432,10 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	font-size: 11px; font-weight: 650; line-height: 1.5;
 	font-variant-numeric: tabular-nums;
 }
-.hp-delta--up   { background: #ecfdf5; color: #0b8e2a; }
-.hp-delta--down { background: #fef2f2; color: #b91c1c; }
-.hp-delta--flat { background: #f3f4f6; color: #6b7280; }
+.hp-delta { padding: 0; background: transparent; }
+.hp-delta--up   { color: #0b8e2a; }
+.hp-delta--down { color: #b91c1c; }
+.hp-delta--flat { color: #5f6670; }
 
 /* Chart panel: gross-volume header inside the panel (Stripe-style) */
 .hp-chart-head {
@@ -1461,14 +1443,14 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 	gap: 16px; padding: 2px 2px 16px;
 }
 .hp-chart-head__label {
-	font-size: 11.5px; font-weight: 600; color: #6b7280;
+	font-size: 11.5px; font-weight: 600; color: #2f353d;
 	text-transform: uppercase; letter-spacing: .06em;
 }
 .hp-chart-head__value {
 	font-size: 24px; font-weight: 650; letter-spacing: -0.02em; color: #101318;
 	margin-top: 4px; font-variant-numeric: tabular-nums lining-nums;
 }
-.hp-chart-head__meta { font-size: 12.5px; color: #9aa1ab; white-space: nowrap; padding-top: 2px; }
+.hp-chart-head__meta { font-size: 12.5px; color: #5f6670; white-space: nowrap; padding-top: 2px; }
 
 /* Status dots (match the pill palette) */
 .hp-dot {
@@ -1491,11 +1473,11 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-row__amount .hp-money__cur   { font-size: 10px; vertical-align: 0; }
 
 /* Not-connected chip (header) */
-.hp-live-chip--off { background: #f3f4f6; border-color: #e5e7eb; color: #6b7280; }
+.hp-live-chip--off { background: #fff; border-color: #e4e7ec; color: #101318; }
 .hp-live-chip--off .hp-live-chip__dot { background: #9ca3af; animation: none; }
 
 /* ════ Reports page ═══════════════════════════════════════════════════════ */
-.hp-page-head__sub { display: block; margin-top: 2px; font-size: 13px; color: #6b7280; font-weight: 500; }
+.hp-page-head__sub { display: block; margin-top: 2px; font-size: 13px; color: #2f353d; font-weight: 500; }
 
 .hp-reports-range {
 	display: flex; align-items: center; justify-content: space-between;
@@ -1505,7 +1487,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-chip {
 	display: inline-flex; align-items: center; padding: 6px 12px;
 	border: 1px solid #e6e8ec; border-radius: 999px;
-	background: #fff; color: #475569; text-decoration: none;
+	background: #fff; color: #2f353d; text-decoration: none;
 	font-size: 12.5px; font-weight: 600; line-height: 1;
 	transition: background .12s ease, border-color .12s ease, color .12s ease;
 }
@@ -1513,7 +1495,7 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 .hp-chip.is-on { background: #11ac35; border-color: #11ac35; color: #fff; }
 .hp-reports-range__custom { display: flex; align-items: center; gap: 8px; }
 .hp-reports-range__custom input[type="date"] { min-height: 36px; }
-.hp-reports-range__dash { color: #9aa1ab; }
+.hp-reports-range__dash { color: #5f6670; }
 
 .hp-metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 18px; }
 .hp-dot-sep { color: #cbd2da; margin: 0 2px; }

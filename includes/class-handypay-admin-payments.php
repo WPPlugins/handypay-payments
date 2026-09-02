@@ -16,6 +16,22 @@ class Handypay_Admin_Payments {
 	public function __construct() {
 		add_action( 'admin_menu', array( $this, 'register_menu' ), 20 );
 		add_action( 'admin_post_handypay_refund', array( $this, 'handle_refund' ) );
+		add_action( 'admin_post_handypay_dismiss_payment', array( $this, 'handle_dismiss' ) );
+	}
+
+	/** Dismiss or restore one payment row (declutter, exactly like the portal). */
+	public function handle_dismiss() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( -1 );
+		}
+		$id      = isset( $_POST['payment_id'] ) ? (int) $_POST['payment_id'] : 0;
+		$restore = ! empty( $_POST['restore'] );
+		check_admin_referer( 'handypay_dismiss_' . $id );
+		Handypay_Db::set_dismissed( $id, ! $restore );
+		self::flash( 'success', $restore ? __( 'Payment restored.', 'handypay-payments') : __( 'Payment dismissed.', 'handypay-payments') );
+		$back = wp_get_referer() ?: admin_url( 'admin.php?page=' . self::MENU_SLUG );
+		wp_safe_redirect( $back );
+		exit;
 	}
 
 	public function register_menu() {
@@ -39,8 +55,11 @@ class Handypay_Admin_Payments {
 		$search   = isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : '';
 		$per_page = 25;
 		$offset   = ( $paged - 1 ) * $per_page;
-		$rows     = Handypay_Db::list_recent( $per_page, $offset, $search );
-		$total    = Handypay_Db::count_all( $search );
+		// phpcs:ignore WordPress.Security.NonceVerification
+		$show_dismissed = ! empty( $_GET['dismissed'] );
+		$rows     = Handypay_Db::list_recent( $per_page, $offset, $search, $show_dismissed );
+		$total    = Handypay_Db::count_all( $search, $show_dismissed );
+		$dismissed_count = Handypay_Db::count_dismissed();
 		$pages    = max( 1, (int) ceil( $total / $per_page ) );
 		?>
 		<div class="wrap hp-page-wrap">
@@ -52,6 +71,11 @@ class Handypay_Admin_Payments {
 						<input type="search" name="s" value="<?php echo esc_attr( $search ); ?>" placeholder="<?php esc_attr_e( 'Search payments…', 'handypay-payments'); ?>" />
 					</form>
 					<a class="hp-link" href="<?php echo esc_url( admin_url( 'admin.php?page=handypay-disputes' ) ); ?>"><?php esc_html_e( 'Disputes', 'handypay-payments'); ?></a>
+					<?php if ( $show_dismissed ) : ?>
+						<a class="hp-link" href="<?php echo esc_url( admin_url( 'admin.php?page=' . self::MENU_SLUG ) ); ?>"><?php esc_html_e( 'Back to payments', 'handypay-payments'); ?></a>
+					<?php elseif ( $dismissed_count > 0 ) : ?>
+						<a class="hp-link" href="<?php echo esc_url( add_query_arg( 'dismissed', 1, admin_url( 'admin.php?page=' . self::MENU_SLUG ) ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d: count */ __( 'Dismissed (%d)', 'handypay-payments'), $dismissed_count ) ); ?></a>
+					<?php endif; ?>
 				</div>
 			</header>
 
@@ -82,12 +106,12 @@ class Handypay_Admin_Payments {
 							<?php endif; ?>
 							<?php foreach ( $rows as $row ) : ?>
 								<tr>
-									<td class="hp-cellhead"><?php echo esc_html( $row['description'] ?: __( 'Payment', 'handypay-payments') ); ?><br><span class="hp-muted"><code><?php echo esc_html( $row['session_id'] ); ?></code></span></td>
+									<td class="hp-cellhead"><?php echo esc_html( $row['description'] ?: __( 'Payment', 'handypay-payments') ); ?><?php if ( isset( $row['livemode'] ) && ! (int) $row['livemode'] ) : ?> <span class="handypay-status handypay-status--test"><?php esc_html_e( 'TEST', 'handypay-payments'); ?></span><?php endif; ?><br><span class="hp-muted"><code><?php echo esc_html( $row['session_id'] ); ?></code></span></td>
 									<td><?php echo esc_html( $row['customer_email'] ?: '—' ); ?></td>
 									<td class="hp-table__amount"><?php echo esc_html( self::format_amount( (int) $row['amount_cents'], $row['currency'] ) ); ?></td>
 									<td><span class="handypay-status handypay-status--<?php echo esc_attr( $row['status'] ); ?>"><?php echo esc_html( $row['status'] ); ?></span></td>
 									<td><?php echo esc_html( $row['created_at'] ); ?> UTC</td>
-									<td class="hp-table__actions"><?php $this->row_actions( $row ); ?></td>
+									<td class="hp-table__actions"><?php $this->row_actions( $row ); ?> <?php $this->dismiss_action( $row, $show_dismissed ); ?></td>
 								</tr>
 							<?php endforeach; ?>
 						</tbody>
@@ -120,6 +144,24 @@ class Handypay_Admin_Payments {
 	}
 
 	/** Per-row actions cell: refund control for paid payments. */
+	/** One-click dismiss (or restore, in the dismissed view). */
+	private function dismiss_action( $row, $in_dismissed_view ) {
+		$id = (int) $row['id'];
+		?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline;">
+			<?php wp_nonce_field( 'handypay_dismiss_' . $id ); ?>
+			<input type="hidden" name="action" value="handypay_dismiss_payment" />
+			<input type="hidden" name="payment_id" value="<?php echo esc_attr( $id ); ?>" />
+			<?php if ( $in_dismissed_view ) : ?>
+				<input type="hidden" name="restore" value="1" />
+				<button type="submit" class="hp-linkbtn"><?php esc_html_e( 'Restore', 'handypay-payments'); ?></button>
+			<?php else : ?>
+				<button type="submit" class="hp-linkbtn" title="<?php esc_attr_e( 'Hide from this list', 'handypay-payments'); ?>"><?php esc_html_e( 'Dismiss', 'handypay-payments'); ?></button>
+			<?php endif; ?>
+		</form>
+		<?php
+	}
+
 	private function row_actions( $row ) {
 		$status   = (string) $row['status'];
 		$total    = (int) $row['amount_cents'];
@@ -224,6 +266,15 @@ class Handypay_Admin_Payments {
 			exit;
 		}
 
+		// A failed refund must not touch the ledger; the API's status is the truth.
+		$api_status = isset( $resp['status'] ) ? (string) $resp['status'] : '';
+		if ( 'failed' === $api_status || 'canceled' === $api_status ) {
+			delete_transient( $lock_key );
+			self::flash( 'error', __( 'The refund did not go through. Nothing was recorded; try again or refund from the HandyPay portal.', 'handypay-payments') );
+			wp_safe_redirect( $redirect );
+			exit;
+		}
+
 		// Trust the API's answer over our own input: if the backend clamped or
 		// adjusted the amount, the local ledger must reflect what actually happened.
 		$applied = isset( $resp['amount_cents'] ) && is_numeric( $resp['amount_cents'] )
@@ -234,7 +285,10 @@ class Handypay_Admin_Payments {
 		Handypay_Db::update_status_by_session( $session, $new_status, array( 'amount_refunded_cents' => $total_refunded ) );
 		delete_transient( $lock_key );
 
-		self::flash( 'success', sprintf( /* translators: %s: amount */ __( 'Refunded %s.', 'handypay-payments'), self::format_amount( $applied, $row['currency'] ) ) );
+		$msg = 'pending' === $api_status
+			? sprintf( /* translators: %s: amount */ __( 'Refund of %s submitted. It completes shortly.', 'handypay-payments'), self::format_amount( $applied, $row['currency'] ) )
+			: sprintf( /* translators: %s: amount */ __( 'Refunded %s.', 'handypay-payments'), self::format_amount( $applied, $row['currency'] ) );
+		self::flash( 'success', $msg );
 		wp_safe_redirect( $redirect );
 		exit;
 	}

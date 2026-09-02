@@ -33,7 +33,7 @@ class Handypay_Addons {
 		return array(
 			array( 'file' => 'handypay/handypay.php', 'name' => 'HandyPay Payments', 'desc' => __( 'Pay buttons, payment links & a branded checkout — paid to your local bank.', 'handypay-payments'), 'dash' => admin_url( 'admin.php?page=handypay' ), 'logo' => $logo ),
 			array( 'file' => 'handypay-bookings/handypay-bookings.php', 'name' => 'HandyPay Bookings', 'desc' => __( 'Appointments with deposits and a drag-and-drop calendar.', 'handypay-payments'), 'dash' => admin_url( 'admin.php?page=hpb' ), 'logo' => $logo ),
-			array( 'file' => 'handypay-woocommerce/handypay-woocommerce.php', 'name' => 'HandyPay for WooCommerce', 'desc' => __( 'Accept HandyPay at WooCommerce checkout — hosted or embedded.', 'handypay-payments'), 'dash' => admin_url( 'admin.php?page=wc-settings&tab=checkout&section=handypay' ), 'logo' => $logo ),
+			array( 'file' => 'handypay-for-woocommerce/handypay-for-woocommerce.php', 'name' => 'HandyPay for WooCommerce', 'desc' => __( 'Accept HandyPay at WooCommerce checkout, one-time and subscriptions, on the hosted payment page.', 'handypay-payments'), 'dash' => admin_url( 'admin.php?page=wc-settings&tab=checkout&section=handypay' ), 'logo' => $logo ),
 		);
 	}
 
@@ -84,7 +84,7 @@ class Handypay_Addons {
 				<?php
 				$soon = array(
 					array( 'icon' => 'whatsapp-logo', 'name' => __( 'WhatsApp notifications', 'handypay-payments'), 'desc' => __( 'Receipts & payment alerts sent over WhatsApp.', 'handypay-payments'), 'badge' => __( 'Soon', 'handypay-payments') ),
-					array( 'icon' => 'arrows-clockwise', 'name' => __( 'Subscriptions', 'handypay-payments'), 'desc' => __( 'Recurring billing & memberships, paid locally.', 'handypay-payments'), 'badge' => __( 'Soon', 'handypay-payments') ),
+					array( 'icon' => 'arrows-clockwise', 'name' => __( 'Subscriptions', 'handypay-payments'), 'desc' => __( 'Recurring billing & memberships, paid locally. Mark any WooCommerce product as a HandyPay subscription.', 'handypay-payments'), 'badge' => __( 'New', 'handypay-payments'), 'link' => 'https://wordpress.org/plugins/handypay-for-woocommerce/', 'cta' => __( 'Get HandyPay for WooCommerce →', 'handypay-payments') ),
 					array( 'icon' => 'cursor-click', 'name' => __( 'Triggers & workflows', 'handypay-payments'), 'desc' => __( 'Fire webhooks, emails & actions when a payment event happens — connect Zapier and more.', 'handypay-payments'), 'badge' => __( 'Soon', 'handypay-payments') ),
 					array( 'icon' => 'sparkle', 'name' => __( 'White-label branding', 'handypay-payments'), 'desc' => __( 'Your logo & colours on the checkout and emails.', 'handypay-payments'), 'badge' => __( 'Pro', 'handypay-payments'), 'link' => admin_url( 'admin.php?page=handypay-plan' ) ),
 				);
@@ -95,12 +95,12 @@ class Handypay_Addons {
 						<div class="handypay-addon__row">
 							<span class="handypay-addon__logo"><?php Handypay_Icons::e( $u['icon'], 22 ); ?></span>
 							<div>
-								<div class="handypay-addon__name"><?php echo esc_html( $u['name'] ); ?> <span class="handypay-addon__badge"<?php echo $pro ? ' style="background:#fef3c7;color:#92400e"' : ' style="background:#eef0f2;color:#5b6573"'; ?>><?php echo esc_html( $u['badge'] ); ?></span></div>
+								<div class="handypay-addon__name"><?php echo esc_html( $u['name'] ); ?> <span class="handypay-addon__badge handypay-addon__badge--<?php echo $pro ? 'pro' : ( __( 'New', 'handypay-payments') === $u['badge'] ? 'new' : 'soon' ); ?>"><?php echo esc_html( $u['badge'] ); ?></span></div>
 								<div class="hp-muted"><?php echo esc_html( $u['desc'] ); ?></div>
 							</div>
 						</div>
 						<?php if ( ! empty( $u['link'] ) ) : ?>
-							<div class="handypay-addon__cta"><a class="hp-link" href="<?php echo esc_url( $u['link'] ); ?>"><?php esc_html_e( 'Upgrade →', 'handypay-payments'); ?></a></div>
+							<div class="handypay-addon__cta"><a class="hp-link" href="<?php echo esc_url( $u['link'] ); ?>"><?php echo esc_html( ! empty( $u['cta'] ) ? $u['cta'] : __( 'Upgrade →', 'handypay-payments') ); ?></a></div>
 						<?php endif; ?>
 					</div>
 				<?php endforeach; ?>
