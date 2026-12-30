@@ -4,7 +4,7 @@ Tags: payments, stripe, checkout, payment links, ecommerce
 Requires at least: 6.2
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -120,6 +120,18 @@ Wherever HandyPay supports onboarding merchants. See [handypay.me](https://handy
 6. Settings.
 
 == Changelog ==
+
+= 1.3.1 =
+Connecting HandyPay is easier, and the plugin only says you are ready when customers can really pay.
+
+* Connecting no longer fails when it takes longer than 15 minutes, or when a second HandyPay page is open. New merchants can create their account on the way.
+* Connect works in one press from every HandyPay screen, also for shops whose WordPress runs on another address than their pages.
+* If your HandyPay account is not finished yet, the plugin says so and what to do, instead of "ready to take payments".
+* New: Connect again, for when a key was deleted or belongs to the wrong account.
+* The setup page tells WooCommerce shops when HandyPay is still switched off at their checkout.
+* Shops without https are told that payments cannot be confirmed, and how to fix it.
+* When a security plugin or firewall blocks HandyPay, you now see it on your dashboard, with the address to allow.
+* Fixed: a notice about a suspended account could stay after the suspension was lifted.
 
 = 1.3.0 =
 A new look for every HandyPay screen, matched to the HandyPay merchant portal, and many of its features inside WordPress.

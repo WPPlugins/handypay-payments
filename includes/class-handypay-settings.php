@@ -148,6 +148,9 @@ class Handypay_Settings {
 		return apply_filters( 'handypay_portal_urls', $defaults );
 	}
 
+	/** The connect request under way, kept per person and site. */
+	const CONNECT_META = 'handypay_connect_request';
+
 	/** Default option shape. */
 	public static function defaults() {
 		return array(
@@ -316,7 +319,8 @@ class Handypay_Settings {
 		if ( ! class_exists( 'Handypay_Api_Client' ) ) {
 			require_once HANDYPAY_PLUGIN_DIR . 'includes/class-handypay-api-client.php';
 		}
-		$client  = new Handypay_Api_Client();
+		$key     = self::active_api_key();
+		$client  = new Handypay_Api_Client( null, '' !== $key ? $key : (string) self::get( 'test_api_key', '' ) );
 		$account = $client->get_account();
 		if ( is_wp_error( $account ) || ! is_array( $account ) ) {
 			return;
@@ -465,7 +469,8 @@ class Handypay_Settings {
 		}
 		$texts = array(
 			'test_mode_repaired' => __( 'Test mode was ticked in Settings although this site has no test API key. Because of that, HandyPay could not take payments here. The plugin has switched test mode off and real payments work again.', 'handypay-payments' ),
-			'webhook_restored'   => __( 'HandyPay had stopped sending payment confirmations to this site, and they are on again now. Payments made in between may still show as pending here. Compare them with your HandyPay portal.', 'handypay-payments' ),
+			'webhook_restored'   => __( 'HandyPay had stopped sending payment confirmations to this site. The plugin has switched them on again. Payments made in between may still show as pending here. Compare them with your HandyPay portal.', 'handypay-payments' ),
+			'webhook_moved'      => __( 'Payment confirmations now come to this address. Payments made since the move may still show as pending here. Compare them with your HandyPay portal.', 'handypay-payments' ),
 		);
 		foreach ( $texts as $id => $text ) {
 			if ( ! empty( $flags[ $id ] ) ) {
@@ -530,14 +535,30 @@ class Handypay_Settings {
 			return;
 		}
 		$state   = Handypay_Webhook_Setup::state( $mode );
+		if ( Handypay_Api_Client::is_suspended() || 'suspended' === $state['cause'] ) {
+			return; // the notice about the suspension says it
+		}
 		$screen  = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 		$on_hp   = $screen && ( 'dashboard' === $screen->id || false !== strpos( (string) $screen->id, 'handypay' ) );
 		$failing = 'failed' === $state['status'];
+		// An old failure says little about today: Settings still shows it, with its date.
+		$blocked = 'ok' === $state['status'] && '' !== $state['last_error'] && (int) $state['last_error_at'] > time() - 14 * DAY_IN_SECONDS;
 		$unset   = ! self::get( Handypay_Webhook_Setup::secret_slot( $mode ), '' ) && 'local' !== $state['status'];
-		if ( ! $failing && ! ( $on_hp && ( $unset || in_array( $state['status'], array( 'moved', 'partial' ), true ) ) ) ) {
+		if ( ! $failing && ! ( $on_hp && ( $unset || $blocked || in_array( $state['status'], array( 'moved', 'partial' ), true ) ) ) ) {
 			return;
 		}
+		// Just said by the button that was pressed.
+		foreach ( get_settings_errors() as $error ) {
+			if ( preg_match( '/^handypay_(wh_|connected|fail)/', (string) $error['code'] ) ) {
+				return;
+			}
+		}
 		echo '<div class="notice notice-warning"><p><strong>HandyPay:</strong> ' . esc_html( Handypay_Webhook_Setup::problem_text( $mode, $state ) );
+		if ( $failing && '' !== $state['cause'] ) {
+			// Repairing cannot help while HandyPay refuses the key or cannot be reached.
+			echo ' <a class="button button-small" href="' . esc_url( self::tab_url() ) . '">' . esc_html__( 'Open HandyPay settings', 'handypay-payments' ) . '</a></p></div>';
+			return;
+		}
 		echo ' <a class="button button-small" href="' . esc_url( Handypay_Webhook_Setup::repair_url() ) . '">' . esc_html__( 'Repair connection', 'handypay-payments' ) . '</a></p></div>';
 	}
 
@@ -655,7 +676,10 @@ class Handypay_Settings {
 			$existing['test_mode']   = 0;
 			$existing['mode_choice'] = 'live';
 		}
+		// This page says itself how it went, in one message instead of two that disagree.
+		Handypay_Webhook_Setup::$quiet = true;
 		self::save( $existing );
+		Handypay_Webhook_Setup::$quiet = false;
 		delete_transient( self::CONNECTION_TRANSIENT );
 		// Fresh connect = potentially a different account; drop any stale suspended flag
 		// and the cached plan (a previously-Pro state must not carry over).
@@ -666,12 +690,22 @@ class Handypay_Settings {
 			delete_option( Handypay_Plan::OPTION );
 		}
 
+		$account = Handypay_Service_Hub::account_state();
+		$problem = Handypay_Service_Hub::state_text( 'refused' === $account ? 'unfinished' : $account ); // a key made a moment ago is not wrong
 		if ( self::is_test_mode() ) {
 			add_settings_error( self::OPTION_NAME, 'handypay_connected', __( 'HandyPay connected. You are still in test mode, so only test cards work. Turn off test mode in Settings when you are ready for real payments.', 'handypay-payments' ), 'warning' );
-		} elseif ( $left_test_mode ) {
-			add_settings_error( self::OPTION_NAME, 'handypay_connected', __( 'HandyPay connected. Test mode was switched off because this site has no test API key. Your payment button is ready to use.', 'handypay-payments' ), 'updated' );
+		} elseif ( '' !== $problem ) {
+			add_settings_error( self::OPTION_NAME, 'handypay_connected', esc_html( $problem ), 'warning' );
 		} else {
-			add_settings_error( self::OPTION_NAME, 'handypay_connected', __( 'HandyPay connected. Your payment button is ready to use.', 'handypay-payments'), 'updated' );
+			$text = __( 'HandyPay connected.', 'handypay-payments' );
+			if ( $left_test_mode ) {
+				$text .= ' ' . __( 'Test mode was switched off because this site has no test API key.', 'handypay-payments' );
+			}
+			if ( 'ready' === $account ) {
+				$text .= ' ' . __( 'Your payment button is ready to use.', 'handypay-payments' );
+			}
+			add_settings_error( self::OPTION_NAME, 'handypay_connected', $text, 'updated' );
+			Handypay_Webhook_Setup::tell( $mode, Handypay_Webhook_Setup::state( $mode ) );
 		}
 		self::redirect_without_secrets();
 		// phpcs:enable
@@ -724,49 +758,58 @@ class Handypay_Settings {
 	}
 
 	/**
-	 * Random single-use connect state, bound to the current admin (15-minute
-	 * TTL). Unlike a WP nonce it is consumed on use, so a state that leaks via
-	 * the portal round-trip (access logs, Referer) cannot be replayed to swap
-	 * in a different account's API key.
+	 * The secret word that ties a connect request to this person and site. It is
+	 * random, works once and ends a day after it was made, whatever happens. A
+	 * second tab or a reload gets the same one. When little time is left a new
+	 * one is made, and the one that may be under way still works until its end.
 	 */
 	public static function issue_connect_state() {
-		$state = wp_generate_password( 32, false );
-		set_transient( 'handypay_connect_state_' . get_current_user_id(), $state, 15 * MINUTE_IN_SECONDS );
-		return $state;
+		$open = self::connect_requests();
+		$last = end( $open );
+		if ( ! $last || $last['until'] < time() + 12 * HOUR_IN_SECONDS ) {
+			$last = array( 'state' => wp_generate_password( 32, false ), 'until' => time() + DAY_IN_SECONDS );
+			update_user_option( get_current_user_id(), self::CONNECT_META, array_slice( array_merge( $open, array( $last ) ), -2 ) );
+		}
+		return $last['state'];
 	}
 
-	/** Validate + burn a connect state. Falls back to the legacy nonce for connects started pre-update. */
+	/** @return array<int,array{state:string,until:int}> This person's requests that have not ended, oldest first. */
+	private static function connect_requests() {
+		$saved = get_user_option( self::CONNECT_META, get_current_user_id() );
+		return array_values(
+			array_filter(
+				is_array( $saved ) ? $saved : array(),
+				function ( $request ) { return is_array( $request ) && ! empty( $request['state'] ) && (int) ( $request['until'] ?? 0 ) >= time(); }
+			)
+		);
+	}
+
+	/** Check a connect request that comes back. Using one ends them all. */
 	private static function consume_connect_state( $state ) {
-		$key    = 'handypay_connect_state_' . get_current_user_id();
-		$stored = (string) get_transient( $key );
-		if ( '' !== $stored && is_string( $state ) && hash_equals( $stored, (string) $state ) ) {
-			delete_transient( $key );
-			return true;
+		foreach ( self::connect_requests() as $request ) {
+			if ( hash_equals( (string) $request['state'], (string) $state ) ) {
+				delete_user_option( get_current_user_id(), self::CONNECT_META );
+				return true;
+			}
 		}
-		return $state && false !== wp_verify_nonce( $state, 'handypay_connect' );
+		return false;
 	}
 
 	/** Show a sitewide admin notice until the plugin is configured. */
 	public function maybe_render_setup_notice() {
-		if ( self::is_fully_configured() ) {
+		$lost = self::key_unreadable();
+		// In test mode without a test key the orange strip already says what to do.
+		$connected = '' !== (string) self::active_api_key() || ( self::is_test_mode() && '' !== (string) self::get( 'api_key', '' ) );
+		if ( ( $connected && ! $lost ) || ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return;
-		}
-		// Don't double-notice on our own settings page (we render the empty state there).
+		// HandyPay's own screens show how to connect themselves.
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 		if ( $screen && strpos( (string) $screen->id, 'handypay' ) !== false ) {
 			return;
 		}
-		$url = esc_url( admin_url( 'admin.php?page=' . self::MENU_SLUG ) );
-		echo '<div class="notice notice-warning"><p><strong>HandyPay:</strong> ';
-		printf(
-			/* translators: %s = settings link */
-			esc_html__( 'finish setup to start accepting payments. %s', 'handypay-payments'),
-			'<a href="' . esc_attr( $url ) . '">' . esc_html__( 'Open HandyPay settings →', 'handypay-payments') . '</a>'
-		);
-		echo '</p></div>';
+		echo '<div class="notice notice-warning"><p><strong>HandyPay:</strong> ' . esc_html( $lost ? self::unreadable_text() : __( 'Connect your account to start taking payments.', 'handypay-payments' ) )
+			. ' <a class="button button-small" href="' . esc_url( admin_url( 'admin.php?page=handypay-setup' ) ) . '">' . esc_html__( 'Connect HandyPay', 'handypay-payments' ) . '</a></p></div>';
 	}
 
 	/** admin-post.php handler for the "Test connection" button. */
@@ -779,6 +822,8 @@ class Handypay_Settings {
 		if ( ! class_exists( 'Handypay_Api_Client' ) ) {
 			require_once HANDYPAY_PLUGIN_DIR . 'includes/class-handypay-api-client.php';
 		}
+		delete_transient( Handypay_Service_Hub::ACCOUNT_TRANSIENT );
+		delete_transient( Handypay_Service_Hub::ACCOUNT_TRANSIENT . '_wait' );
 		$client = new Handypay_Api_Client();
 		$result = $client->verify();
 
@@ -788,10 +833,18 @@ class Handypay_Settings {
 				array( 'ok' => true, 'checked_at' => time() ),
 				HOUR_IN_SECONDS
 			);
-			add_settings_error( self::OPTION_NAME, 'handypay_ok', __( 'Connected to HandyPay successfully.', 'handypay-payments'), 'updated' );
+			$problem = Handypay_Service_Hub::state_text( Handypay_Service_Hub::account_state() );
+			if ( '' !== $problem ) {
+				add_settings_error( self::OPTION_NAME, 'handypay_fail', esc_html( $problem ), 'warning' );
+			} else {
+				add_settings_error( self::OPTION_NAME, 'handypay_ok', __( 'Connected to HandyPay successfully.', 'handypay-payments' ), 'updated' );
+			}
 			Handypay_Webhook_Setup::report( 'check' );
 		} else {
-			$msg = is_wp_error( $result ) ? $result->get_error_message() : __( 'Unknown error.', 'handypay-payments');
+			$msg  = is_wp_error( $result ) ? $result->get_error_message() : __( 'Unknown error.', 'handypay-payments' );
+			$data = is_wp_error( $result ) ? $result->get_error_data() : null;
+			$text = is_wp_error( $result ) && 'handypay_not_configured' !== $result->get_error_code() ? Handypay_Service_Hub::state_text( Handypay_Service_Hub::error_state( $result->get_error_code(), is_array( $data ) ? (int) ( $data['status'] ?? 0 ) : 0 ) ) : '';
+			$msg  = '' === $text ? $msg : ( 'handypay_suspended' === $result->get_error_code() ? $text : $text . ' (' . $msg . ')' );
 			set_transient(
 				self::CONNECTION_TRANSIENT,
 				array( 'ok' => false, 'checked_at' => time(), 'error' => $msg ),
@@ -1048,6 +1101,7 @@ class Handypay_Settings {
 		delete_option( 'handypay_onboarding_completed' );
 		delete_transient( 'handypay_onboarding_sync' );
 		delete_option( Handypay_Plan::OPTION );
+		delete_metadata( 'user', 0, $GLOBALS['wpdb']->get_blog_prefix() . self::CONNECT_META, '', true ); // open connect requests of everybody
 
 		$urls = self::portal_urls();
 		$text = esc_html__( 'This site is disconnected from HandyPay and can no longer take payments. Your payment records are still here.', 'handypay-payments' );
@@ -1093,14 +1147,36 @@ class Handypay_Settings {
 		return admin_url( 'admin.php?page=' . self::MENU_SLUG . ( 'connection' === $tab ? '' : '&tab=' . $tab ) );
 	}
 
+	/** The name of this website as people read it, or its address when it has none. */
+	private static function site_name() {
+		$name = trim( wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) );
+		return '' !== $name ? $name : (string) wp_parse_url( home_url(), PHP_URL_HOST );
+	}
+
+	/** Said next to every Connect button. */
+	public static function connect_hint() {
+		return __( 'You approve this site in the HandyPay portal and come straight back. New to HandyPay? You can create a free account there; have your ID and bank details ready.', 'handypay-payments' );
+	}
+
+	/** There is a key, but the security keys in wp-config.php changed since it was saved. */
+	public static function key_unreadable() {
+		$saved = get_option( self::OPTION_NAME, array() );
+		return ! self::is_fixed( 'api_key' ) && is_array( $saved ) && 0 === strpos( (string) ( $saved['api_key'] ?? '' ), 'hpenc1:' ) && 0 !== strpos( (string) self::get( 'api_key', '' ), 'hp_' );
+	}
+
+	public static function unreadable_text() {
+		return __( 'The security keys of this website changed, so the saved HandyPay key can no longer be read and customers cannot pay. Press Connect HandyPay to fix it. Is this a copy of your shop? Then do nothing.', 'handypay-payments' );
+	}
+
 	/** Portal page where the merchant approves this site; it sends them back to $page with a key. */
 	public static function connect_url( $page ) {
 		return add_query_arg(
 			array(
 				'return_url' => rawurlencode( admin_url( 'admin.php?page=' . $page ) ),
 				'state'      => self::issue_connect_state(),
-				'site_name'  => rawurlencode( get_bloginfo( 'name' ) ),
-				'site_url'   => rawurlencode( home_url( '/' ) ),
+				'site_name'  => rawurlencode( self::site_name() ),
+				// Built like return_url: a shop can have its WordPress on another address than its pages.
+				'site_url'   => rawurlencode( site_url( '/', 'admin' ) ),
 			),
 			self::portal_urls()['connect']
 		);
@@ -1281,9 +1357,8 @@ class Handypay_Settings {
 			echo '<section class="hpu-card">' . Handypay_UI::empty_state(
 				'link',
 				$test ? __( 'Connect HandyPay for real payments', 'handypay-payments' ) : __( 'Connect your HandyPay account', 'handypay-payments' ),
-				$test ? __( 'This site has a test key only, so nobody can pay for real yet.', 'handypay-payments' ) : __( 'You approve this site in the HandyPay portal. HandyPay then creates the key and sets up payment confirmations for you.', 'handypay-payments' ),
+				self::key_unreadable() ? self::unreadable_text() : ( $test ? __( 'This site has a test key only, so nobody can pay for real yet.', 'handypay-payments' ) . ' ' : '' ) . self::connect_hint(),
 				Handypay_UI::button( __( 'Connect HandyPay', 'handypay-payments' ), array( 'href' => self::connect_url( self::MENU_SLUG ), 'variant' => 'primary' ) )
-				. Handypay_UI::button( __( 'Create a free account', 'handypay-payments' ), array( 'href' => $urls['signup'], 'new_tab' => true ) )
 			) . '</section>';
 		}
 		// With a test key only and test mode off there is nothing to report: the card above says it.
@@ -1329,31 +1404,40 @@ class Handypay_Settings {
 		$account = Handypay_Service_Hub::account_summary();
 		$test    = self::is_test_mode();
 		$email   = (string) ( $account['email'] ?? '' );
-		$check   = self::get_connection_status();
+		$state   = Handypay_Service_Hub::account_state();
+		$stopped = in_array( $state, array( 'none', 'unfinished', 'paused', 'refused', 'suspended', 'unreachable' ), true );
 		if ( $test ) {
 			$badge = Handypay_UI::badge( 'test', __( 'Test mode', 'handypay-payments' ) );
-		} elseif ( Handypay_Api_Client::is_suspended() ) {
+		} elseif ( $stopped ) {
 			$badge = Handypay_UI::badge( '', __( 'Not taking payments', 'handypay-payments' ), 'danger' );
-		} elseif ( $check && empty( $check['ok'] ) ) {
-			$badge = Handypay_UI::badge( '', __( 'Needs attention', 'handypay-payments' ), 'warning' );
-		} else {
+		} elseif ( 'ready' === $state ) {
 			$badge = Handypay_UI::badge( 'active', __( 'Taking live payments', 'handypay-payments' ) );
+		} else {
+			$badge = Handypay_UI::badge( '', __( 'Not checked yet', 'handypay-payments' ) );
 		}
-		echo '<section class="hpu-card"><div class="hpu-card__head"><div><h2>' . esc_html__( 'Connected to HandyPay', 'handypay-payments' ) . '</h2>'
+		echo '<section class="hpu-card"><div class="hpu-card__head"><div><h2>' . esc_html( $stopped ? __( 'HandyPay connection', 'handypay-payments' ) : __( 'Connected to HandyPay', 'handypay-payments' ) ) . '</h2>'
 			/* translators: %s: email address of the HandyPay account */
 			. ( '' !== $email ? '<p class="hpu-card__sub">' . esc_html( sprintf( __( 'Account: %s', 'handypay-payments' ), $email ) ) . '</p>' : '' ) . '</div>'
 			. $badge . '</div><div class="hpu-card__body"><ul class="hpu-rows">';
 
-		if ( '' === self::active_api_key() ) {
+		$check = self::get_connection_status();
+		$words = array(
+			'unfinished'  => __( 'Account not finished', 'handypay-payments' ),
+			'paused'      => __( 'Payments paused', 'handypay-payments' ),
+			'refused'     => __( 'Not accepted', 'handypay-payments' ),
+			'suspended'   => __( 'Suspended', 'handypay-payments' ),
+			'unreachable' => __( 'No connection', 'handypay-payments' ),
+		);
+		if ( 'none' === $state ) {
 			$row = array( __( 'Missing', 'handypay-payments' ), 'danger', __( 'Nobody can pay on this site without it. Add it below.', 'handypay-payments' ) );
-		} elseif ( Handypay_Api_Client::is_suspended() ) {
-			$row = array( __( 'Suspended', 'handypay-payments' ), 'danger', __( 'HandyPay has suspended this account, so customers cannot pay. Please write to support@tryhandypay.com.', 'handypay-payments' ) );
-		} elseif ( $check && empty( $check['ok'] ) ) {
+		} elseif ( isset( $words[ $state ] ) ) {
+			$row = array( $words[ $state ], 'danger', Handypay_Service_Hub::state_text( $state ) );
+		} elseif ( 'ready' !== $state && $check && empty( $check['ok'] ) ) {
 			$row = array( __( 'Not working', 'handypay-payments' ), 'danger', (string) ( $check['error'] ?? '' ) );
-		} elseif ( $check ) {
+		} elseif ( $check && ! empty( $check['ok'] ) ) {
 			/* translators: %s: how long ago, for example "5 minutes" */
 			$row = array( __( 'Working', 'handypay-payments' ), 'success', sprintf( __( 'Checked %s ago.', 'handypay-payments' ), human_time_diff( (int) $check['checked_at'] ) ) );
-		} elseif ( $account ) {
+		} elseif ( 'ready' === $state ) {
 			$row = array( __( 'Working', 'handypay-payments' ), 'success', __( 'HandyPay accepts the key.', 'handypay-payments' ) );
 		} else {
 			$row = array( __( 'Not checked yet', 'handypay-payments' ), '', __( 'HandyPay has not answered so far. Press Test connection to ask again.', 'handypay-payments' ) );
@@ -1368,14 +1452,16 @@ class Handypay_Settings {
 		echo '</ul></div><div class="hpu-card__foot"><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="handypay_test_connection">';
 		wp_nonce_field( 'handypay_test_connection' );
 		echo Handypay_UI::button( __( 'Test connection', 'handypay-payments' ), array( 'type' => 'submit' ) ) . '</form>'
-			. Handypay_UI::button( __( 'Repair connection', 'handypay-payments' ), array( 'href' => Handypay_Webhook_Setup::repair_url() ) ) . '</div></section>';
+			. ( in_array( $state, array( 'refused', 'none', 'suspended' ), true ) ? '' : Handypay_UI::button( __( 'Repair connection', 'handypay-payments' ), array( 'href' => Handypay_Webhook_Setup::repair_url() ) ) )
+			. ( in_array( $state, array( 'unfinished', 'paused' ), true ) ? Handypay_UI::button( __( 'Open HandyPay portal', 'handypay-payments' ), array( 'href' => 'https://merchant.handypay.me/dashboard', 'new_tab' => true, 'variant' => 'primary' ) ) : '' )
+			. ( self::is_fixed( 'api_key' ) || 'suspended' === $state || '' === (string) self::get( 'api_key', '' ) ? '' : Handypay_UI::button( __( 'Connect again', 'handypay-payments' ), array( 'href' => self::connect_url( self::MENU_SLUG ), 'variant' => 'refused' === $state && ! $test ? 'primary' : '' ) ) ) . '</div></section>';
 	}
 
 	/** What the plugin really knows about payment confirmations. @return array{0:string,1:string,2:string} Word, tone, meaning. */
 	private static function confirmations( $mode ) {
 		$state = Handypay_Webhook_Setup::state( $mode );
 		if ( 'local' === $state['status'] ) {
-			return array( __( 'Not set up', 'handypay-payments' ), '', Handypay_Webhook_Setup::local_text() );
+			return array( __( 'Not set up', 'handypay-payments' ), '', Handypay_Webhook_Setup::local_text( $mode ) );
 		}
 		if ( '' === $state['status'] || 'working' === $state['status'] ) {
 			return array( __( 'Not checked yet', 'handypay-payments' ), '', __( 'Press Repair connection to check now.', 'handypay-payments' ) );
@@ -1384,11 +1470,10 @@ class Handypay_Settings {
 			return array( __( 'Needs attention', 'handypay-payments' ), 'failed' === $state['status'] ? 'danger' : 'warning', Handypay_Webhook_Setup::problem_text( $mode, $state ) );
 		}
 		if ( '' !== $state['last_error'] ) {
-			/* translators: %s: what the site answered, e.g. "HTTP 403" */
-			return array( __( 'Needs attention', 'handypay-payments' ), 'warning', sprintf( __( 'The last message from HandyPay did not get through (%s). A security plugin or firewall on this site may be blocking HandyPay.', 'handypay-payments' ), $state['last_error'] ) );
+			return array( __( 'Needs attention', 'handypay-payments' ), 'warning', Handypay_Webhook_Setup::problem_text( $mode, $state ) );
 		}
 		/* translators: %s: how long ago, for example "5 minutes" */
-		return array( __( 'Working', 'handypay-payments' ), 'success', sprintf( __( 'HandyPay tells this site when somebody has paid. Checked %s ago.', 'handypay-payments' ), human_time_diff( (int) $state['checked_at'] ) ) );
+		return array( __( 'Set up', 'handypay-payments' ), 'success', sprintf( __( 'HandyPay tells this site when somebody has paid. Checked %s ago.', 'handypay-payments' ), human_time_diff( (int) $state['checked_at'] ) ) );
 	}
 
 	private function disconnect_card() {

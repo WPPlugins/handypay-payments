@@ -144,7 +144,7 @@ class Handypay_Admin_Disputes {
 	}
 
 	private static function connect() {
-		return '<section class="hpu-card">' . Handypay_UI::empty_state( 'link', __( 'Connect HandyPay first', 'handypay-payments' ), __( 'Then you can see disputes here and answer the bank.', 'handypay-payments' ), Handypay_UI::button( __( 'Connect HandyPay', 'handypay-payments' ), array( 'href' => admin_url( 'admin.php?page=handypay-setup' ), 'variant' => 'primary' ) ) ) . '</section>';
+		return '<section class="hpu-card">' . Handypay_UI::empty_state( 'link', __( 'Connect HandyPay first', 'handypay-payments' ), __( 'Then you can see disputes here and answer the bank.', 'handypay-payments' ), Handypay_UI::button( __( 'Connect HandyPay', 'handypay-payments' ), array( 'href' => Handypay_Settings::connect_url( 'handypay-setup' ), 'variant' => 'primary' ) ) ) . '</section>';
 	}
 
 	private function render_list() {

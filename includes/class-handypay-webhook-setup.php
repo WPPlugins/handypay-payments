@@ -36,6 +36,12 @@ class Handypay_Webhook_Setup {
 	/** True while this class saves settings itself, so its own save never starts another sync. */
 	private static $busy = false;
 
+	/** True while a key is saved by a page that tells the merchant itself how it went. */
+	public static $quiet = false;
+
+	/** The run in progress began on a site whose confirmations went to another address. */
+	private static $was_moved = false;
+
 	public static function init() {
 		add_action( 'update_option_' . Handypay_Settings::OPTION_NAME, array( __CLASS__, 'on_settings_saved' ), 10, 2 );
 		add_action( 'admin_init', array( __CLASS__, 'maybe_check' ), 30 );
@@ -77,6 +83,8 @@ class Handypay_Webhook_Setup {
 				'seen'        => '',
 				'halfway'     => 0,
 				'tried_rev'   => 0,
+				'cause'       => '', // why HandyPay did not answer, see Handypay_Service_Hub::error_state(), or 'address' for one HandyPay cannot reach
+				'last_error_at' => 0,
 			),
 			is_array( $all ) && isset( $all[ $mode ] ) && is_array( $all[ $mode ] ) ? $all[ $mode ] : array()
 		);
@@ -90,12 +98,13 @@ class Handypay_Webhook_Setup {
 		return $all[ $mode ];
 	}
 
-	private static function fail( $mode, $message, $status = 'failed', $retry_in = HOUR_IN_SECONDS ) {
+	private static function fail( $mode, $message, $status = 'failed', $retry_in = HOUR_IN_SECONDS, $cause = '' ) {
 		return self::save_state(
 			$mode,
 			array(
 				'status'     => $status,
 				'message'    => (string) $message,
+				'cause'      => $cause,
 				'checked_at' => time(),
 				'next_check' => time() + $retry_in,
 			)
@@ -115,7 +124,8 @@ class Handypay_Webhook_Setup {
 		// that confirmations were set up before.
 		$was_fine = in_array( $state['status'], array( 'ok', 'partial', 'moved' ), true ) || ( '' === $state['status'] && '' !== (string) Handypay_Settings::get( self::secret_slot( $mode ), '' ) );
 		if ( ! $was_fine || in_array( $code, array( 401, 403 ), true ) ) {
-			return self::fail( $mode, $error->get_error_message() );
+			$cause = Handypay_Service_Hub::error_state( $error->get_error_code(), $code );
+			return self::fail( $mode, $error->get_error_message(), 'failed', HOUR_IN_SECONDS, 'unknown' === $cause ? '' : $cause );
 		}
 		self::save_state( $mode, array( 'tried_rev' => Handypay_Settings::WEBHOOK_EVENTS_REV, 'next_check' => time() + HOUR_IN_SECONDS ) );
 		return array_merge( $state, array( 'status' => 'unknown', 'message' => $error->get_error_message() ) );
@@ -127,6 +137,7 @@ class Handypay_Webhook_Setup {
 			array(
 				'status'      => 'ok',
 				'message'     => '',
+				'cause'       => '',
 				'url'         => $url,
 				'home'        => self::site_home(),
 				'halfway'     => 0,
@@ -163,17 +174,24 @@ class Handypay_Webhook_Setup {
 			// Forget the old account's endpoint; the next admin load sets up the new one.
 			self::save_state(
 				$mode,
-				array( 'status' => '', 'message' => '', 'url' => '', 'home' => '', 'halfway' => 0, 'endpoint_id' => '', 'rev' => 0, 'next_check' => 0, 'last_error' => '' )
+				array( 'status' => '', 'message' => '', 'url' => '', 'home' => '', 'halfway' => 0, 'endpoint_id' => '', 'rev' => 0, 'next_check' => 0, 'last_error' => '', 'last_error_at' => 0, 'cause' => '' )
 			);
 			if ( ! self::can_call_api() || '' === (string) Handypay_Settings::get( $key_slot, '' ) ) {
 				continue;
 			}
 			$state = self::sync( $mode, 'setup' );
-			if ( 'local' === $state['status'] ) {
-				add_settings_error( Handypay_Settings::OPTION_NAME, 'handypay_wh_local', esc_html( self::local_text() ), 'info' );
-			} elseif ( 'ok' !== $state['status'] ) {
-				add_settings_error( Handypay_Settings::OPTION_NAME, 'handypay_wh_' . $mode, esc_html( self::problem_text( $mode, $state ) ), 'warning' );
+			if ( ! self::$quiet ) {
+				self::tell( $mode, $state );
 			}
+		}
+	}
+
+	/** Say what is wrong with the confirmations after a key was saved. Nothing when they are set up. */
+	public static function tell( $mode, array $state ) {
+		if ( 'local' === $state['status'] ) {
+			add_settings_error( Handypay_Settings::OPTION_NAME, 'handypay_wh_local', esc_html( self::local_text( $mode ) ), 'info' );
+		} elseif ( 'ok' !== $state['status'] ) {
+			add_settings_error( Handypay_Settings::OPTION_NAME, 'handypay_wh_' . $mode, esc_html( self::problem_text( $mode, $state ) ), 'warning' );
 		}
 	}
 
@@ -209,7 +227,9 @@ class Handypay_Webhook_Setup {
 		return time() >= (int) $state['next_check']
 			// Moved to another address, for example from a developer's computer to the real site.
 			|| ( '' !== $state['seen'] && self::site_home() !== $state['seen'] )
-			|| ( 'local' === $state['status'] && self::is_public_url( rest_url( 'handypay/v1/webhook' ) ) )
+			|| ( ( 'local' === $state['status'] || 'address' === $state['cause'] ) && self::is_public_url( rest_url( 'handypay/v1/webhook' ) ) )
+			// The suspension was lifted.
+			|| ( 'suspended' === $state['cause'] && ! Handypay_Api_Client::is_suspended() )
 			// A plugin update changed the event list: at once, then hourly while HandyPay does not answer.
 			|| ( 'ok' === $state['status'] && max( (int) $state['rev'], (int) $state['tried_rev'] ) < Handypay_Settings::WEBHOOK_EVENTS_REV );
 	}
@@ -238,13 +258,13 @@ class Handypay_Webhook_Setup {
 			}
 			$state = self::sync( $mode, $how );
 			$code  = 'handypay_wh_' . $mode;
-			if ( 'ok' === $state['status'] ) {
+			if ( 'ok' === $state['status'] && '' === $state['last_error'] ) {
 				$text = 'test' === $mode
-					? __( 'Payment confirmations are working for test mode.', 'handypay-payments' )
-					: __( 'Payment confirmations are working for live payments.', 'handypay-payments' );
+					? __( 'Payment confirmations are set up for test mode.', 'handypay-payments' )
+					: __( 'Payment confirmations are set up for live payments.', 'handypay-payments' );
 				add_settings_error( Handypay_Settings::OPTION_NAME, $code, $text, 'updated' );
 			} elseif ( 'local' === $state['status'] ) {
-				add_settings_error( Handypay_Settings::OPTION_NAME, 'handypay_wh_local', esc_html( self::local_text() ), 'info' );
+				add_settings_error( Handypay_Settings::OPTION_NAME, 'handypay_wh_local', esc_html( self::local_text( $mode ) ), 'info' );
 			} else {
 				add_settings_error( Handypay_Settings::OPTION_NAME, $code, esc_html( self::problem_text( $mode, $state ) ), 'error' );
 			}
@@ -317,12 +337,30 @@ class Handypay_Webhook_Setup {
 	private static function run( $mode, $how ) {
 		$url = rest_url( 'handypay/v1/webhook' );
 		if ( ! self::is_public_url( $url ) ) {
-			return self::fail( $mode, '', 'local', DAY_IN_SECONDS );
+			if ( self::is_local( $url ) ) {
+				return self::fail( $mode, '', 'local', DAY_IN_SECONDS );
+			}
+			// Set up before, or by hand: this page was opened over http, or a proxy adds the https.
+			if ( '' !== (string) Handypay_Settings::get( self::secret_slot( $mode ), '' ) ) {
+				$old = in_array( self::state( $mode )['cause'], array( 'address', 'suspended' ), true ) ? array( 'status' => '', 'message' => '', 'cause' => '' ) : array(); // no longer true
+				return self::save_state( $mode, $old + array( 'next_check' => time() + HOUR_IN_SECONDS ) );
+			}
+			// A real shop: customers pay real money here, so this is a fault and not a detail.
+			return self::fail(
+				$mode,
+				0 === strpos( $url, 'https://' )
+					? __( 'HandyPay can only reach this site on the standard https port.', 'handypay-payments' )
+					: __( 'WordPress is set to an http address, and HandyPay sends confirmations over https only. If your shop opens with https, change both addresses under Settings > General to https. If not, ask your hosting company for https.', 'handypay-payments' ),
+				'failed',
+				HOUR_IN_SECONDS,
+				'address'
+			);
 		}
 		if ( 'auto' === $how && 'production' !== wp_get_environment_type() ) {
 			return self::save_state( $mode, array( 'next_check' => time() + DAY_IN_SECONDS ) );
 		}
 		$state  = self::state( $mode );
+		self::$was_moved = 'moved' === $state['status'];
 		$secret = (string) Handypay_Settings::get( self::secret_slot( $mode ), '' );
 		$client = new Handypay_Api_Client( null, (string) Handypay_Settings::get( self::key_slot( $mode ), '' ) );
 
@@ -335,7 +373,7 @@ class Handypay_Webhook_Setup {
 		// Only rows for this site's own address are ever touched.
 		$ours    = self::site_urls( $url, $state );
 		$active  = array();
-		$was_off = false;
+		$off     = array();
 		$others  = false;
 		foreach ( (array) $rows as $row ) {
 			if ( ! is_array( $row ) || empty( $row['id'] ) || empty( $row['url'] ) ) {
@@ -347,16 +385,16 @@ class Handypay_Webhook_Setup {
 			} elseif ( $is_active ) {
 				$active[] = $row;
 			} else {
-				$was_off = true;
+				$off[] = $row;
 			}
 		}
 
-		$restored = $was_off && ! $active; // HandyPay had stopped sending
+		$restored = $off && ! $active; // HandyPay had stopped sending
 
 		// A copy of the site holds the same key. Never let it sign itself up on
 		// its own, or it would start acting on the real shop's payments.
 		if ( in_array( $how, array( 'auto', 'check' ), true ) && ! $active ) {
-			$moved = '' !== $state['home'] ? self::site_home() !== $state['home'] : ( '' !== $secret && $others && ! $was_off );
+			$moved = '' !== $state['home'] ? self::site_home() !== $state['home'] : ( '' !== $secret && $others && ! $off );
 			if ( $moved ) {
 				return self::fail( $mode, '', 'moved', DAY_IN_SECONDS );
 			}
@@ -389,7 +427,7 @@ class Handypay_Webhook_Setup {
 			|| ( '' !== $state['endpoint_id'] && $keep && (string) $keep['id'] !== $state['endpoint_id'] )
 			|| ( $keep && self::signature_rejected( $keep, (int) $state['renewed_at'] ) );
 
-		self::save_state( $mode, array( 'last_error' => $keep ? self::delivery_error( $keep ) : '' ) );
+		self::save_state( $mode, 'repair' === $how ? array( 'last_error' => '', 'last_error_at' => 0 ) : self::last_error( $state, $keep, $active ? array() : $off ) );
 		if ( $keep && ! $renew ) {
 			return self::done( $mode, (string) $keep['url'], $keep );
 		}
@@ -445,7 +483,9 @@ class Handypay_Webhook_Setup {
 		if ( 0 === $rev ) {
 			$state = self::fail( $mode, '', 'partial' );
 		}
-		if ( $restored && '' !== $secret && 'live' === $mode ) {
+		if ( 'live' === $mode && 'repair' === $how && self::$was_moved ) {
+			Handypay_Settings::flag_notice( 'webhook_moved' );
+		} elseif ( $restored && '' !== $secret && 'live' === $mode ) {
 			Handypay_Settings::flag_notice( 'webhook_restored' );
 		}
 		return $state;
@@ -504,6 +544,13 @@ class Handypay_Webhook_Setup {
 		return ! preg_match( '/\.(local|test|localhost|internal)$/', $host );
 	}
 
+	/** A developer's computer or a test server, where nobody pays for real. */
+	private static function is_local( $url ) {
+		$host = trim( strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ), '[]' );
+		return 'production' !== wp_get_environment_type() || false === strpos( $host, '.' ) || preg_match( '/\.(local|test|localhost|internal)$/', $host )
+			|| ( filter_var( $host, FILTER_VALIDATE_IP ) && ! filter_var( $host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) );
+	}
+
 	private static function has_all_events( array $row ) {
 		return isset( $row['events'] ) && is_array( $row['events'] )
 			&& ! array_diff( Handypay_Settings::webhook_events(), $row['events'] );
@@ -516,9 +563,28 @@ class Handypay_Webhook_Setup {
 			&& (int) strtotime( (string) ( $row['lastDeliveryAt'] ?? '' ) ) > $renewed_at;
 	}
 
+	/**
+	 * What stopped HandyPay's last message. A new registration has no history,
+	 * so what stopped the one before it counts until a message gets through.
+	 *
+	 * @param array[] $off Our registrations that HandyPay switched off, when none is active.
+	 */
+	private static function last_error( array $state, $keep, array $off ) {
+		$as_before = array( 'last_error' => $state['last_error'], 'last_error_at' => (int) $state['last_error_at'] );
+		usort( $off, function ( $a, $b ) { return strcmp( (string) ( $b['lastDeliveryAt'] ?? '' ), (string) ( $a['lastDeliveryAt'] ?? '' ) ); } );
+		$row = $keep ? $keep : ( $off ? $off[0] : null );
+		if ( ! $row || empty( $row['lastDeliveryStatus'] ) ) {
+			return $as_before;
+		}
+		$at    = (int) strtotime( (string) ( $row['lastDeliveryAt'] ?? '' ) );
+		$error = $keep && $at && $at <= (int) $state['renewed_at'] ? '' : self::delivery_error( $row );
+		return array( 'last_error' => $error, 'last_error_at' => '' === $error ? 0 : ( $at ? $at : time() ) );
+	}
+
 	/** What stopped the last delivery, for the Settings page. '' when it arrived. */
 	private static function delivery_error( array $row ) {
-		if ( 'failed' !== (string) ( $row['lastDeliveryStatus'] ?? '' ) ) {
+		// Answers of this plugin itself mean that the message got here. It mends those by renewing the secret.
+		if ( 'failed' !== (string) ( $row['lastDeliveryStatus'] ?? '' ) || preg_match( '/invalid_signature|webhook_not_configured/', (string) ( $row['lastDeliveryResponseBody'] ?? '' ) ) ) {
 			return '';
 		}
 		$code = (int) ( $row['lastDeliveryResponseStatus'] ?? 0 );
@@ -527,8 +593,11 @@ class Handypay_Webhook_Setup {
 
 	// ── Messages (plain text; escape on output) ─────────────────────────────
 
-	public static function local_text() {
-		return __( 'Payment confirmations need a public https address, so they are not set up on this site. Checkout still works for testing.', 'handypay-payments' );
+	public static function local_text( $mode ) {
+		$text = __( 'Payment confirmations need a public https address, so they are not set up on this site.', 'handypay-payments' );
+		return $text . ' ' . ( 'test' === $mode
+			? __( 'Checkout still works for testing.', 'handypay-payments' )
+			: __( 'Payments made here with a real card are real. To try the checkout, add a test key and switch on test mode.', 'handypay-payments' ) );
 	}
 
 	public static function problem_text( $mode, array $state ) {
@@ -540,6 +609,15 @@ class Handypay_Webhook_Setup {
 		}
 		if ( 'unknown' === $state['status'] ) {
 			return __( 'HandyPay did not answer, so the connection could not be checked. Nothing was changed. Please try again in a few minutes.', 'handypay-payments' );
+		}
+		if ( 'ok' === $state['status'] && '' !== $state['last_error'] ) {
+			$what = $state['last_error'] . ( $state['last_error_at'] ? ', ' . wp_date( get_option( 'date_format' ), (int) $state['last_error_at'] ) : '' );
+			/* translators: 1: what the site answered and when, e.g. "HTTP 403, 3 May 2026", 2: web address */
+			return sprintf( __( 'The last message from HandyPay did not get through (%1$s), so payments may stay pending here. A security plugin or firewall on this site may be blocking HandyPay. Allow this address there: %2$s', 'handypay-payments' ), $what, rest_url( 'handypay/v1/webhook' ) );
+		}
+		$why = 'failed' === $state['status'] ? Handypay_Service_Hub::state_text( $state['cause'] ) : '';
+		if ( '' !== $why ) {
+			return '' !== $state['message'] && 'suspended' !== $state['cause'] ? $why . ' (' . $state['message'] . ')' : $why;
 		}
 		$text = 'test' === $mode
 			? __( 'Test payments are not being confirmed on this site.', 'handypay-payments' )

@@ -54,6 +54,7 @@ function handypay_uninstall_site() {
 
 	// When each person last looked at Payments, kept per site.
 	delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . 'handypay_payments_seen', '', true );
+	delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . 'handypay_connect_request', '', true );
 
 	// Drop our custom tables. The table names are derived from $wpdb->prefix (never
 	// user input). esc_sql() is applied to satisfy the static analyser even though

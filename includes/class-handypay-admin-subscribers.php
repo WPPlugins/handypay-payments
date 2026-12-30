@@ -419,7 +419,7 @@ class Handypay_Admin_Subscribers {
 			$connected ? Handypay_UI::button( __( 'Create a plan', 'handypay-payments' ), array( 'href' => self::PLANS_URL, 'new_tab' => true ) ) : ''
 		);
 		if ( ! $connected ) {
-			echo '<section class="hpu-card">' . Handypay_UI::empty_state( 'link', __( 'Connect HandyPay to see your subscribers', 'handypay-payments' ), __( 'It takes about a minute.', 'handypay-payments' ), Handypay_UI::button( __( 'Connect HandyPay', 'handypay-payments' ), array( 'href' => admin_url( 'admin.php?page=handypay-setup' ), 'variant' => 'primary' ) ) ) . '</section>';
+			echo '<section class="hpu-card">' . Handypay_UI::empty_state( 'link', __( 'Connect HandyPay to see your subscribers', 'handypay-payments' ), Handypay_Settings::connect_hint(), Handypay_UI::button( __( 'Connect HandyPay', 'handypay-payments' ), array( 'href' => Handypay_Settings::connect_url( 'handypay-setup' ), 'variant' => 'primary' ) ) ) . '</section>';
 			Handypay_UI::page_end();
 			return;
 		}

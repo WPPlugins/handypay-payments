@@ -298,7 +298,8 @@ class Handypay_App_Shell {
 	}
 
 	private function bar() {
-		$test = Handypay_Settings::is_test_mode();
+		$test  = Handypay_Settings::is_test_mode();
+		$known = Handypay_Service_Hub::account_state( false );
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Handypay_UI returns escaped markup.
 		echo '<div class="hpu-bar hpu-noprint">'
 			. Handypay_UI::button( __( 'Show or hide the menu (Ctrl or Cmd and B)', 'handypay-payments' ), array( 'size' => 'icon', 'icon' => 'panel', 'variant' => 'ghost', 'class' => 'hpu-bar__toggle', 'aria-controls' => 'hpu-nav' ) )
@@ -307,8 +308,12 @@ class Handypay_App_Shell {
 			echo Handypay_UI::badge( 'inactive', __( 'Not connected', 'handypay-payments' ) );
 		} elseif ( $test ) {
 			echo Handypay_UI::badge( 'test', __( 'Test mode', 'handypay-payments' ) );
-		} else {
+		} elseif ( in_array( $known, array( 'unfinished', 'paused', 'refused', 'suspended' ), true ) ) {
+			echo Handypay_UI::badge( '', __( 'Not taking payments', 'handypay-payments' ), 'danger' );
+		} elseif ( 'ready' === $known ) {
 			echo Handypay_UI::badge( 'active', __( 'Live', 'handypay-payments' ) );
+		} else {
+			echo Handypay_UI::badge( '', __( 'Connected', 'handypay-payments' ) ); // not asked lately
 		}
 		echo Handypay_UI::button( __( 'Open portal', 'handypay-payments' ), array( 'href' => 'https://merchant.handypay.me/dashboard', 'size' => 'sm', 'variant' => 'ghost', 'new_tab' => true ) ) . '</span></div>';
 		if ( $test ) {

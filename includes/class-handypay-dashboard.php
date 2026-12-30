@@ -97,16 +97,15 @@ class Handypay_Dashboard {
 			echo '<section class="hpu-card">' . Handypay_UI::empty_state(
 				'link',
 				__( 'Connect HandyPay to take payments', 'handypay-payments' ),
-				__( 'It takes about a minute. HandyPay creates the key and sets up payment confirmations for you.', 'handypay-payments' ),
-				Handypay_UI::button( __( 'Connect HandyPay', 'handypay-payments' ), array( 'href' => admin_url( 'admin.php?page=handypay-setup' ), 'variant' => 'primary' ) )
-				. Handypay_UI::button( __( 'Create a free account', 'handypay-payments' ), array( 'href' => 'https://merchant.handypay.me/onboarding?source=wp-plugin', 'new_tab' => true ) )
+				Handypay_Settings::key_unreadable() ? Handypay_Settings::unreadable_text() : Handypay_Settings::connect_hint(),
+				Handypay_UI::button( __( 'Connect HandyPay', 'handypay-payments' ), array( 'href' => Handypay_Settings::connect_url( 'handypay-setup' ), 'variant' => 'primary' ) )
 			) . '</section>';
 			Handypay_UI::page_end();
 			return;
 		}
 
 		$account = Handypay_Service_Hub::account_summary();
-		$this->account_notice( $account );
+		$this->account_notice( $account, Handypay_Service_Hub::account_state() );
 		$this->figures();
 
 		$recent = Handypay_Payments::rows( array(), 6 );
@@ -133,7 +132,10 @@ class Handypay_Dashboard {
 	}
 
 	/** Something HandyPay stopped on the account comes before every figure. */
-	private function account_notice( $account ) {
+	private function account_notice( $account, $state ) {
+		if ( ! $account && in_array( $state, array( 'unfinished', 'refused', 'unreachable' ), true ) ) {
+			echo Handypay_UI::notice( 'danger', esc_html( Handypay_Service_Hub::state_text( $state ) ), Handypay_UI::button( __( 'Open Settings', 'handypay-payments' ), array( 'href' => Handypay_Settings::tab_url(), 'size' => 'sm' ) ) );
+		}
 		if ( ! $account || Handypay_Settings::is_test_mode() ) {
 			return;
 		}
@@ -208,7 +210,7 @@ class Handypay_Dashboard {
 		$ready = 'ok' === Handypay_Webhook_Setup::state( Handypay_Webhook_Setup::active_mode() )['status'];
 		$steps = array(
 			array( true, __( 'Connect HandyPay', 'handypay-payments' ), '' ),
-			array( $ready, __( 'Payment confirmations reach this site', 'handypay-payments' ), admin_url( 'admin.php?page=' . Handypay_Settings::MENU_SLUG ) ),
+			array( $ready, __( 'Set up payment confirmations', 'handypay-payments' ), admin_url( 'admin.php?page=' . Handypay_Settings::MENU_SLUG ) ),
 			array( Handypay_Links_Db::count_all() > 0, __( 'Create a payment button', 'handypay-payments' ), admin_url( 'admin.php?page=' . Handypay_Admin_Links::MENU_SLUG . '&action=new' ) ),
 			array( $paid, __( 'Get your first payment', 'handypay-payments' ), '' ),
 		);

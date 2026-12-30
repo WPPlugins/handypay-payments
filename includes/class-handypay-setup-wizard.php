@@ -117,12 +117,14 @@ class Handypay_Setup_Wizard {
 			return;
 		}
 		$test     = Handypay_Settings::is_test_mode();
+		$in_shop  = class_exists( 'Handypay_WC_Gateway' ) && self::is_in_shop();
+		$buttons  = Handypay_Links_Db::count_all() > 0;
 		$overview = admin_url( 'admin.php?page=' . Handypay_Dashboard::MENU_SLUG );
 		$steps    = array(
 			array(
-				'done'  => '' !== (string) Handypay_Settings::active_api_key(),
+				'done'  => '' !== (string) Handypay_Settings::active_api_key() && ! Handypay_Settings::key_unreadable(),
 				'title' => __( 'Connect your HandyPay account', 'handypay-payments' ),
-				'text'  => __( 'You approve this site in the HandyPay portal and come straight back here. HandyPay creates the key and sets up payment confirmations for you.', 'handypay-payments' ),
+				'text'  => Handypay_Settings::key_unreadable() ? Handypay_Settings::unreadable_text() : Handypay_Settings::connect_hint(),
 				'body'  => array( $this, 'connect_step' ),
 				'after' => $test ? __( 'Connected in test mode: only test cards work until you go live.', 'handypay-payments' ) : __( 'Connected.', 'handypay-payments' ),
 				'link'  => Handypay_Settings::tab_url(),
@@ -136,21 +138,36 @@ class Handypay_Setup_Wizard {
 				'link'  => Handypay_Settings::tab_url( 'button' ),
 			),
 			array(
-				'done'  => Handypay_Links_Db::count_all() > 0,
+				'done'  => $buttons || $in_shop,
 				'title' => __( 'Create your first payment button', 'handypay-payments' ),
 				'text'  => __( 'Give it a name and a price. You get a payment page to share, and a button for any page of your site.', 'handypay-payments' ),
 				'body'  => array( $this, 'button_step' ),
-				'after' => __( 'Your first button is ready.', 'handypay-payments' ),
-				'link'  => admin_url( 'admin.php?page=' . Handypay_Admin_Links::MENU_SLUG ),
+				'after' => $buttons ? __( 'Your first button is ready.', 'handypay-payments' ) : __( 'Not needed: HandyPay is switched on at your WooCommerce checkout.', 'handypay-payments' ),
+				'link'  => $buttons ? admin_url( 'admin.php?page=' . Handypay_Admin_Links::MENU_SLUG ) : self::shop_url(),
 			),
 		);
 		$done = array_column( $steps, 'done' );
 		$open = array_search( false, $done, true );
 
-		echo '<div class="wrap hpu-page hpu-setup"><header class="hpu-setup__head"><img src="' . esc_url( HANDYPAY_PLUGIN_URL . 'assets/img/logo-mark.svg' ) . '" alt="HandyPay" width="40" height="40"><h1>'
-			. ( false === $open ? esc_html__( 'You are ready to take payments', 'handypay-payments' ) : esc_html__( 'Set up HandyPay', 'handypay-payments' ) ) . '</h1><p class="hpu-muted">'
+		// All steps done does not mean that HandyPay takes payments for this account yet.
+		$account = false === $open ? Handypay_Service_Hub::account_state() : '';
+		$problem = Handypay_Service_Hub::state_text( $account );
+		if ( false !== $open ) {
+			$title = __( 'Set up HandyPay', 'handypay-payments' );
 			/* translators: 1: steps done, 2: number of steps */
-			. ( false === $open ? esc_html__( 'Put your button on a page, or send its link to a customer.', 'handypay-payments' ) : esc_html( sprintf( __( 'Three short steps. %1$d of %2$d done.', 'handypay-payments' ), count( array_filter( $done ) ), count( $steps ) ) ) ) . '</p></header>';
+			$text = sprintf( __( 'Three short steps. %1$d of %2$d done.', 'handypay-payments' ), count( array_filter( $done ) ), count( $steps ) );
+		} elseif ( '' !== $problem ) {
+			$title = 'suspended' === $account ? __( 'Your HandyPay account', 'handypay-payments' ) : __( 'Almost there', 'handypay-payments' );
+			$text  = $problem;
+		} elseif ( 'ready' !== $account ) {
+			$title = __( 'Setup is done', 'handypay-payments' );
+			$text  = __( 'HandyPay did not answer just now, so we could not check your account. Press Test connection in Settings in a few minutes.', 'handypay-payments' );
+		} else {
+			$title = $test ? __( 'You are ready to test', 'handypay-payments' ) : __( 'You are ready to take payments', 'handypay-payments' );
+			$text  = $buttons ? __( 'Put your button on a page, or send its link to a customer.', 'handypay-payments' ) : __( 'Customers can choose HandyPay at your checkout.', 'handypay-payments' );
+		}
+		echo '<div class="wrap hpu-page hpu-setup"><header class="hpu-setup__head"><img src="' . esc_url( HANDYPAY_PLUGIN_URL . 'assets/img/logo-mark.svg' ) . '" alt="HandyPay" width="40" height="40"><h1>'
+			. esc_html( $title ) . '</h1><p class="hpu-muted">' . esc_html( $text ) . '</p></header>';
 		settings_errors( Handypay_Settings::OPTION_NAME );
 		echo '<ol class="hpu-card hpu-setup__steps">';
 		foreach ( $steps as $i => $step ) {
@@ -169,7 +186,6 @@ class Handypay_Setup_Wizard {
 
 	private function connect_step() {
 		echo '<div class="hpu-actions">' . Handypay_UI::button( __( 'Connect HandyPay', 'handypay-payments' ), array( 'href' => Handypay_Settings::connect_url( self::MENU_SLUG ), 'variant' => 'primary' ) )
-			. Handypay_UI::button( __( 'Create a free account', 'handypay-payments' ), array( 'href' => Handypay_Settings::portal_urls()['signup'], 'new_tab' => true ) )
 			. '</div><p><a class="hpu-link" href="' . esc_url( Handypay_Settings::tab_url() ) . '">' . esc_html__( 'Paste a key by hand instead', 'handypay-payments' ) . '</a></p>';
 	}
 
@@ -185,8 +201,18 @@ class Handypay_Setup_Wizard {
 	private function button_step() {
 		echo '<div class="hpu-actions">' . Handypay_UI::button( __( 'Create a payment button', 'handypay-payments' ), array( 'href' => admin_url( 'admin.php?page=' . Handypay_Admin_Links::MENU_SLUG . '&action=new' ), 'variant' => 'primary' ) ) . '</div>';
 		if ( class_exists( 'Handypay_WC_Gateway' ) ) {
-			echo '<p class="hpu-help">' . esc_html__( 'Selling with WooCommerce only? HandyPay is already a choice at your checkout, so you can leave this out.', 'handypay-payments' ) . '</p>';
+			echo '<p>' . esc_html__( 'Selling with WooCommerce? HandyPay is not switched on at your checkout yet.', 'handypay-payments' ) . ' <a class="hpu-link" href="' . esc_url( self::shop_url() ) . '">' . esc_html__( 'Switch it on', 'handypay-payments' ) . '</a></p>';
 		}
+	}
+
+	/** Can customers choose HandyPay at the WooCommerce checkout? */
+	private static function is_in_shop() {
+		$gateway = get_option( 'woocommerce_handypay_settings', array() );
+		return is_array( $gateway ) && 'yes' === ( $gateway['enabled'] ?? 'no' );
+	}
+
+	private static function shop_url() {
+		return admin_url( 'admin.php?page=wc-settings&tab=checkout&section=handypay' );
 	}
 	// phpcs:enable
 }

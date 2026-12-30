@@ -414,6 +414,7 @@ class Handypay_Api_Client {
 		// HandyPay's response envelope: { success: bool, data?: ..., error?: { code, message } }.
 		if ( is_array( $decoded ) && array_key_exists( 'success', $decoded ) ) {
 			if ( ! empty( $decoded['success'] ) ) {
+				self::set_suspended( false ); // HandyPay refuses everything of a suspended account
 				return is_array( $decoded['data'] ) ? $decoded['data'] : $decoded;
 			}
 			$err = isset( $decoded['error'] ) && is_array( $decoded['error'] ) ? $decoded['error'] : array();

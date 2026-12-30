@@ -196,7 +196,7 @@ class Handypay_Admin_Payments {
 	/** A site without payments: what to do first. */
 	private function nothing_yet() {
 		if ( '' === (string) Handypay_Settings::active_api_key() ) {
-			$action = Handypay_UI::button( __( 'Connect HandyPay', 'handypay-payments' ), array( 'href' => admin_url( 'admin.php?page=handypay-setup' ), 'variant' => 'primary' ) );
+			$action = Handypay_UI::button( __( 'Connect HandyPay', 'handypay-payments' ), array( 'href' => Handypay_Settings::connect_url( 'handypay-setup' ), 'variant' => 'primary' ) );
 			$text   = __( 'Connect HandyPay first. Then payments made on this website appear here.', 'handypay-payments' );
 		} else {
 			$action = Handypay_UI::button( __( 'New payment button', 'handypay-payments' ), array( 'href' => admin_url( 'admin.php?page=' . Handypay_Admin_Links::MENU_SLUG . '&action=new' ), 'variant' => 'primary', 'icon' => 'plus' ) );
