@@ -109,13 +109,12 @@ class Handypay_Blocks {
 				$fonts[] = array( 'value' => $f['id'], 'label' => $f['label'] . ' — ' . $f['group'] );
 			}
 		}
-		$primary_currency = Handypay_Db::primary_currency();
 		wp_localize_script(
 			'handypay-block',
 			'HandypayBlockData',
 			array(
 				'fonts'           => $fonts,
-				'currency'        => $primary_currency,
+				'currency'        => Handypay_Settings::default_currency(),
 				'currencyOptions' => Handypay_Settings::currency_codes(),
 			)
 		);
@@ -128,7 +127,9 @@ class Handypay_Blocks {
 				'render_callback' => array( $this, 'render_block' ),
 				'attributes'      => array(
 					'amount'      => array( 'type' => 'string', 'default' => '' ),
-					'currency'    => array( 'type' => 'string', 'default' => $primary_currency ),
+					// No real default: the editor leaves out a value that equals the
+					// default, and a page must always say what it charges.
+					'currency'    => array( 'type' => 'string', 'default' => '' ),
 					'description' => array( 'type' => 'string', 'default' => '' ),
 					'buttonText'  => array( 'type' => 'string', 'default' => '' ),
 					'link'        => array( 'type' => 'string', 'default' => '' ),

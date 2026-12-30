@@ -1475,6 +1475,8 @@ body.handypay-wizard-full .hp-wizard { margin: 0; min-height: 100vh; }
 /* Not-connected chip (header) */
 .hp-live-chip--off { background: #fff; border-color: #e4e7ec; color: #101318; }
 .hp-live-chip--off .hp-live-chip__dot { background: #9ca3af; animation: none; }
+.hp-live-chip--test { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
+.hp-live-chip--test .hp-live-chip__dot { background: #f97316; animation: none; }
 
 /* ════ Reports page ═══════════════════════════════════════════════════════ */
 .hp-page-head__sub { display: block; margin-top: 2px; font-size: 13px; color: #2f353d; font-weight: 500; }

@@ -127,6 +127,8 @@ class Handypay_Dashboard {
 					<h1 class="hp-page-head__title"><?php esc_html_e( 'Dashboard', 'handypay-payments'); ?></h1>
 					<?php if ( $is_suspended ) : ?>
 						<span class="hp-live-chip hp-live-chip--off"><span class="hp-live-chip__dot" aria-hidden="true"></span><?php esc_html_e( 'Suspended', 'handypay-payments'); ?></span>
+					<?php elseif ( Handypay_Settings::is_test_mode() ) : ?>
+						<span class="hp-live-chip hp-live-chip--test"><span class="hp-live-chip__dot" aria-hidden="true"></span><?php esc_html_e( 'Test mode', 'handypay-payments'); ?></span>
 					<?php elseif ( $is_setup ) : ?>
 						<span class="hp-live-chip"><span class="hp-live-chip__dot" aria-hidden="true"></span><?php esc_html_e( 'Live', 'handypay-payments'); ?></span>
 					<?php else : ?>
@@ -165,7 +167,7 @@ class Handypay_Dashboard {
 				<?php if ( ! Handypay_Plan::is_pro() && ! get_user_meta( get_current_user_id(), self::UPGRADE_DISMISSED_META, true ) ) : ?>
 					<div class="hp-callout hp-callout--bar">
 						<div class="hp-callout__body">
-							<p class="hp-callout__line"><strong><?php esc_html_e( 'Get reduced fees and your own branding for $29/mo.', 'handypay-payments'); ?></strong></p>
+							<p class="hp-callout__line"><strong><?php esc_html_e( 'Get reduced fees and your own branding for US$14.99/mo.', 'handypay-payments'); ?></strong></p>
 							<p class="hp-callout__sub"><?php esc_html_e( 'Upgrade to HandyPay Pro.', 'handypay-payments'); ?></p>
 						</div>
 						<a class="hp-btn hp-btn--primary" href="<?php echo esc_url( admin_url( 'admin.php?page=' . Handypay_Admin_Plan::MENU_SLUG ) ); ?>">

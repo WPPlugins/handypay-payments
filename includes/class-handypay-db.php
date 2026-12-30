@@ -178,7 +178,34 @@ class Handypay_Db {
 		);
 	}
 
-	/** Currency used by the dashboard's single-currency KPI and chart views. */
+	/**
+	 * Take a named lock that only one request at a time can hold. A lock left
+	 * behind by a crashed request can be taken over after $ttl seconds.
+	 */
+	public static function lock( $name, $ttl ) {
+		global $wpdb;
+		$option = 'handypay_lock_' . $name;
+		$now    = time();
+		if ( $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $option, $now ) ) ) {
+			return true;
+		}
+		$since = (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) );
+		if ( $since > $now - $ttl ) {
+			return false;
+		}
+		return (bool) $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $now, $option, $since ) );
+	}
+
+	public static function unlock( $name ) {
+		global $wpdb;
+		$wpdb->delete( $wpdb->options, array( 'option_name' => 'handypay_lock_' . $name ) );
+	}
+
+	/**
+	 * The currency the site has sold in most, for the dashboard's KPI and chart
+	 * views. Never use it to decide what a button charges: it changes with every
+	 * sale. That is Handypay_Settings::default_currency().
+	 */
 	public static function primary_currency() {
 		global $wpdb;
 		$table = self::table_name();
@@ -186,7 +213,8 @@ class Handypay_Db {
 			"SELECT currency FROM {$table} WHERE status = 'paid' AND livemode = 1 GROUP BY currency ORDER BY COUNT(*) DESC, MAX(created_at) DESC LIMIT 1"
 		);
 		if ( ! $value && function_exists( 'get_woocommerce_currency' ) ) {
-			$value = get_woocommerce_currency();
+			// The store's own currency, not the one a currency switcher shows this visitor.
+			$value = get_option( 'woocommerce_currency' );
 		}
 		$value = strtoupper( preg_replace( '/[^A-Z]/', '', (string) ( $value ?: 'USD' ) ) );
 		return in_array( $value, Handypay_Settings::currency_codes(), true ) ? $value : 'USD';

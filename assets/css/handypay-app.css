@@ -48,6 +48,12 @@ body.handypay-app .handypay-shell-notice {
 body.handypay-app .handypay-shell-notice .notice {
 	margin: 0;
 }
+body.handypay-app .handypay-shell-notice .notice + .notice {
+	margin-top: 10px;
+}
+body.handypay-app .handypay-shell-notice:not(:has(.notice, .updated, .error)) {
+	padding: 0;
+}
 
 /* ── Fullscreen setup wizard (no sidebar — LatePoint-style takeover) ─────── */
 body.handypay-app.handypay-wizard-full #wpbody-content {

@@ -56,7 +56,7 @@ class Handypay_Feedback {
 				'action'   => self::AJAX_ACTION,
 				// Deep links (e.g. from the WooCommerce settings) can pop the panel open.
 				// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only flag.
-				'autoOpen' => ! empty( $_GET['hp_feedback'] ) ? 1 : 0,
+				'autoOpen' => ! empty( $_GET['hp_feedback'] ) ? '1' : '', // sent to the browser as text, where '0' would count as yes
 				'mailto'   => self::support_email(),
 				'i18n'     => array(
 					'sending'     => __( 'Sending…', 'handypay-payments'),

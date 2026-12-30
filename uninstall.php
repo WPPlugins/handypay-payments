@@ -24,8 +24,15 @@ function handypay_uninstall_site() {
 	delete_option( 'handypay_fonts' );
 	delete_option( 'handypay_version' );
 	delete_option( 'handypay_setup_dismissed' );
-	delete_option( 'handypay_webhook_events_rev' );
-	delete_option( 'handypay_branding' );          // legacy (pre-1.0 builds)
+	delete_option( 'handypay_webhook_events_rev' ); // up to 1.2.0
+	delete_option( 'handypay_webhook_state' );
+	delete_option( 'handypay_currency_review' );
+	delete_option( 'handypay_first_currency' );
+	delete_option( 'handypay_admin_notices' );
+	delete_option( 'handypay_lock_upgrade' );
+	delete_option( 'handypay_lock_webhook_live' );
+	delete_option( 'handypay_lock_webhook_test' );
+	// handypay_branding belongs to the HandyPay Pro add-on, which removes it itself.
 	delete_option( 'handypay_plan_dev_override' ); // legacy (pre-release dev toggle)
 	delete_option( 'handypay_account_suspended' ); // cached banned-merchant flag
 

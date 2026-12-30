@@ -51,6 +51,9 @@ class Handypay_Link_Page {
 		nocache_headers();
 		header( 'X-Frame-Options: SAMEORIGIN' );
 
+		// This page prints itself and exits, so wp_enqueue_scripts never runs.
+		Handypay_Plugin::register_frontend_assets();
+
 		$link = Handypay_Links_Db::find_by_slug( $slug );
 		if ( ! $link ) {
 			status_header( 404 );
@@ -160,7 +163,7 @@ class Handypay_Link_Page {
 			<span class="handypay-link-card__amount-currency"><?php echo esc_html( $currency ); ?></span>
 		</div>
 
-		<form class="handypay-link-card__form" data-handypay-link-form>
+		<form class="handypay-link-card__form" method="post" data-handypay-link-form>
 			<?php if ( $require_email ) : ?>
 				<label class="handypay-link-card__email">
 					<span><?php esc_html_e( 'Your email', 'handypay-payments'); ?></span>

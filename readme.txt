@@ -4,7 +4,7 @@ Tags: payments, stripe, checkout, payment links, ecommerce
 Requires at least: 6.2
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -27,10 +27,12 @@ Accept payments anywhere on your WordPress site with HandyPay. Drop a button, sh
 
 = HandyPay Pro =
 
-HandyPay Pro is an optional paid upgrade ($29/month):
+HandyPay Pro is an optional paid upgrade (US$14.99/month):
 
 * **Reduced transaction fees** on every payment.
 * **Custom payment-page branding** — your logo, colors, and a footer message — added by the separate HandyPay Pro add-on, installed from [handypay.me](https://handypay.me).
+
+HandyPay Brand (US$5.99/month) adds your own branding and keeps the standard transaction fee.
 
 The "Secure checkout powered by HandyPay" credit on the payment page is off by default and only appears if you turn it on under HandyPay → Settings.
 
@@ -66,8 +68,15 @@ This plugin connects to the **HandyPay payments API** (`https://api.handypay.me`
 
 * **When:** when a button or payment link is rendered, when a customer starts a payment, when HandyPay sends a webhook to your site, and when the store owner views the dashboard or manages payments.
 * **Data sent:** payment amount and currency, button/link descriptions, the customer's email (if provided at checkout), and your HandyPay API key for authentication. Raw card details are collected by HandyPay/Stripe directly and are never sent to or stored on your site.
+* **Also sent with each request:** your site address and the plugin version.
 * **HandyPay:** Terms — https://handypay.me/terms · Privacy — https://handypay.me/privacy
 * **Stripe (payment processor):** Terms — https://stripe.com/legal · Privacy — https://stripe.com/privacy
+
+**Feedback form (HandyPay).** If an admin sends the Feedback form inside HandyPay's screens, the message, the email address entered in the form, your site's host name, the HandyPay screen it was sent from, the language, the window size, the browser's user agent and the plugin version go to HandyPay's support team at `https://api.handypay.me`. Nothing is sent unless the form is submitted.
+
+**Product updates (`https://tryhandypay.com`).** The HandyPay dashboard in wp-admin loads the latest HandyPay product updates from tryhandypay.com and keeps them for 6 hours. It sends the language (English or Spanish) and the usual technical details of a web request, such as your server's IP address and your site address. This is a HandyPay website under the same terms and privacy policy as above.
+
+**Google Fonts (`https://fonts.googleapis.com` and `https://fonts.gstatic.com`).** Only if you choose a Google font for your pay button: the visitor's browser then loads that font from Google on pages that show the button (and yours does in the Settings preview), which gives Google the visitor's IP address and browser details. The built-in Inter font and fonts you upload yourself come from your own site. Terms: https://policies.google.com/terms · Privacy: https://policies.google.com/privacy
 
 == Frequently Asked Questions ==
 
@@ -85,7 +94,7 @@ No. Amounts are signed server-side when the button renders, and re-verified on t
 
 = Which currency does the plugin use? =
 
-New payment buttons and shortcode payments default to the site's primary HandyPay payment currency. You can select another supported charge currency when creating a button. Dashboards and charts never add unlike currencies together; detailed reports remain grouped by ISO currency code.
+Each payment button, block or shortcode can name its own currency. A button that names none charges in the default currency under **HandyPay → Settings → Currency**, which changes only when you change it. Dashboards and charts never add unlike currencies together; detailed reports remain grouped by ISO currency code.
 
 = How are webhooks verified? =
 
@@ -113,6 +122,22 @@ Wherever HandyPay supports onboarding merchants. See [handypay.me](https://handy
 6. Plan & Branding — upgrade to Pro for reduced fees + custom branding.
 
 == Changelog ==
+
+= 1.2.1 =
+* Fixed: the Pay button on shared payment link pages did nothing. Links now work again, also on sites with plain permalinks, and trying a link with a test card no longer uses it up.
+* Fixed: a button without a currency could start charging in another currency after a sale. The default currency is now a setting that changes only when you change it, and new blocks always save their currency. If you have pages to check, HandyPay lists them for you.
+* Fixed: stores that had ticked "test mode" in version 1.0 without a test API key could not take payments after updating. Test mode is switched off for them, with a notice.
+* Test mode is now clearly shown on HandyPay screens, the main dashboard, and WooCommerce orders and settings, with a Go live button. It can only be turned on when a test API key is saved.
+* Payment confirmations now set themselves up when you paste an API key, not only when you press Connect. The plugin checks them once a day, turns them back on if HandyPay had stopped them, and warns you if it cannot. New button: Settings → Repair connection.
+* Fixed: connecting while in test mode left live payments without confirmations.
+* Fixed: if connecting took too long, the new API key stayed in the browser's address bar. It is now removed and you are told which key to delete.
+* Fixed: the Success page and Cancel page settings could not be chosen and were cleared when saving.
+* Fixed: payments for a quantity above one were never marked as paid.
+* Fixed: corner radius, padding, hover color and font set in the block editor were not saved.
+* The button Name field now says that customers see it. If you typed private notes there, please rename those buttons.
+* Rate limits treat one IPv6 connection as one visitor. Developers: use the `handypay_client_ip` filter on sites behind a proxy.
+* Deleting this plugin no longer deletes the branding saved by HandyPay Pro.
+* Corrected plan prices and listed every outside service the plugin contacts.
 
 = 1.2.0 =
 * Subscription lifecycle webhooks: the plugin now subscribes to customer.subscription.created/updated/deleted, invoice.paid, and invoice.payment_failed, so HandyPay for WooCommerce sees renewals, failed renewals, and cancellations. Existing sites re-register their endpoint on the next admin visit.
@@ -171,6 +196,9 @@ Wherever HandyPay supports onboarding merchants. See [handypay.me](https://handy
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.2.1 =
+Fixes shared payment links, buttons that could change currency, and payments that were not confirmed. After updating, open HandyPay once and check the pages it lists.
 
 = 1.0.0 =
 First stable release with refunds, disputes, and a redesigned admin. Re-activate once to apply database upgrades.

@@ -19,12 +19,20 @@ class Handypay_Settings {
 	const CONNECTION_TRANSIENT = 'handypay_connection_status';
 
 	/**
-	 * Bump this when webhook_events() changes. Sites whose stored revision is
-	 * older re-register their endpoint on the next admin page load, replacing a
-	 * subscription to stale event names with the current list.
+	 * Bump this when webhook_events() changes, or to make every site check its
+	 * registration again on the next admin page load (Handypay_Webhook_Setup,
+	 * which keeps the revision per mode).
 	 */
-	const WEBHOOK_EVENTS_REV        = 3;
-	const WEBHOOK_EVENTS_REV_OPTION = 'handypay_webhook_events_rev';
+	const WEBHOOK_EVENTS_REV = 4;
+
+	/** Default currency of a site that has not saved Settings yet; see keep_currency(). */
+	const CURRENCY_OPTION = 'handypay_first_currency';
+
+	/** One-off notices waiting to be dismissed: id => 1. */
+	const NOTICES_OPTION = 'handypay_admin_notices';
+
+	/** True while the plugin saves its own settings (see save()). */
+	private static $saving = false;
 
 	/** Currencies available across HandyPay's enabled merchant countries. */
 	public static function currencies() {
@@ -47,6 +55,49 @@ class Handypay_Settings {
 
 	public static function currency_codes() {
 		return array_keys( self::currencies() );
+	}
+
+	/**
+	 * The currency a button charges when it names none of its own. Saved once
+	 * (see fix_default_currency) and changed only in Settings, so a button never
+	 * changes currency because of what the site happened to sell.
+	 */
+	public static function default_currency() {
+		$saved = (string) self::get( 'default_currency', '' );
+		if ( in_array( $saved, self::currency_codes(), true ) ) {
+			return $saved;
+		}
+		// A new site: fixed when its first button without a currency was shown.
+		$used = (string) get_option( self::CURRENCY_OPTION, '' );
+		if ( in_array( $used, self::currency_codes(), true ) ) {
+			return $used;
+		}
+		// An existing site whose upgrade has not run yet: what it charges today.
+		if ( HANDYPAY_VERSION !== get_option( 'handypay_version', '' ) ) {
+			return Handypay_Db::primary_currency();
+		}
+		// A new site before that: the shop's own currency, which may still change.
+		$shop = (string) get_option( 'woocommerce_currency', '' );
+		return in_array( $shop, self::currency_codes(), true ) ? $shop : 'USD';
+	}
+
+	/**
+	 * A button without a currency of its own was just shown to customers. On a
+	 * new site that fixes the default from now on, whatever happens to the shop.
+	 */
+	public static function keep_currency( $currency ) {
+		if ( '' === (string) self::get( 'default_currency', '' ) && HANDYPAY_VERSION === get_option( 'handypay_version', '' ) ) {
+			add_option( self::CURRENCY_OPTION, $currency ); // does nothing when there is one already
+		}
+	}
+
+	/** Upgrade step: save the default currency as whatever the site charges today. */
+	public static function fix_default_currency() {
+		$opt = get_option( self::OPTION_NAME, self::defaults() );
+		if ( is_array( $opt ) && empty( $opt['default_currency'] ) ) {
+			$opt['default_currency'] = Handypay_Db::primary_currency();
+			self::save( $opt );
+		}
 	}
 
 	/** Country-aware symbol for display; the ISO code should remain visible nearby. */
@@ -98,6 +149,9 @@ class Handypay_Settings {
 			// '' = never chose; 'live' | 'test' = the admin's explicit pick.
 			// The onboarding-based default only applies while this is ''.
 			'mode_choice'      => '',
+			// Charged by buttons that name no currency. '' only until the first
+			// upgrade step has saved one.
+			'default_currency' => '',
 			'success_page_id'  => 0,
 			'cancel_page_id'   => 0,
 			'button_text'      => __( 'Pay with HandyPay', 'handypay-payments'),
@@ -130,6 +184,18 @@ class Handypay_Settings {
 		if ( false === get_option( self::OPTION_NAME ) ) {
 			add_option( self::OPTION_NAME, self::defaults() );
 		}
+	}
+
+	/**
+	 * Save the whole settings array from code. sanitize() also runs on these
+	 * saves; there it treats blanks as "keep what is stored", which is right for
+	 * the form but would undo a deliberate change made here.
+	 */
+	public static function save( array $opt ) {
+		$was          = self::$saving;
+		self::$saving = true;
+		update_option( self::OPTION_NAME, $opt );
+		self::$saving = $was;
 	}
 
 	/** Get a single setting (with fallback to defaults). */
@@ -200,9 +266,29 @@ class Handypay_Settings {
 				$opt['test_webhook_secret'] = $opt['webhook_secret'];
 				$opt['webhook_secret']      = '';
 			}
-			update_option( self::OPTION_NAME, $opt );
+			self::save( $opt );
 		}
 		update_option( 'handypay_key_modes_migrated', 1, false );
+	}
+
+	/**
+	 * Upgrade step. Before 1.1.0 the test mode box was saved but did nothing, so
+	 * a store with only a live key could have it ticked and still take real
+	 * payments. Now the box is real and such a store takes none, so switch it off
+	 * again and say so. An admin who picked test mode since then is left alone
+	 * and sees a warning instead.
+	 */
+	public static function maybe_repair_test_mode() {
+		if ( ! self::is_test_mode() || self::get( 'test_api_key', '' ) || ! self::get( 'api_key', '' ) ) {
+			return;
+		}
+		$opt = get_option( self::OPTION_NAME, self::defaults() );
+		if ( 'test' === (string) ( $opt['mode_choice'] ?? '' ) ) {
+			return;
+		}
+		$opt['test_mode'] = 0;
+		self::save( $opt );
+		self::flag_notice( 'test_mode_repaired' );
 	}
 
 	/**
@@ -234,43 +320,141 @@ class Handypay_Settings {
 
 		$opt = get_option( self::OPTION_NAME, self::defaults() );
 		$choice = isset( $opt['mode_choice'] ) ? (string) $opt['mode_choice'] : '';
+		if ( $completed && '' === $choice && empty( $opt['test_mode'] ) && '' !== (string) self::get( 'api_key', '' ) ) {
+			// Live and finished: from here on only the merchant changes the mode.
+			$opt['mode_choice'] = 'live';
+			self::save( $opt );
+			return;
+		}
 
 		if ( ! $completed && '' === $choice && empty( $opt['test_mode'] ) && '' !== (string) self::get( 'test_api_key', '' ) ) {
 			$opt['test_mode'] = 1;
-			update_option( self::OPTION_NAME, $opt );
+			self::save( $opt );
 			set_transient( 'handypay_mode_defaulted_notice', 'test', 5 * MINUTE_IN_SECONDS );
 		}
 		if ( $completed && null !== $previous && ! (int) $previous && '' === $choice && ! empty( $opt['test_mode'] ) && '' !== (string) self::get( 'api_key', '' ) ) {
 			$opt['test_mode'] = 0;
-			update_option( self::OPTION_NAME, $opt );
+			// Going live happens once: if HandyPay later reports onboarding as
+			// unfinished again, a selling store must not fall back to test mode.
+			$opt['mode_choice'] = 'live';
+			self::save( $opt );
 			set_transient( 'handypay_mode_defaulted_notice', 'live', 5 * MINUTE_IN_SECONDS );
 		}
 	}
 
-	/** Orange strip on HandyPay screens whenever test mode is on. */
+	/** Screens where a merchant could mistake a test payment for a real one. */
+	private static function shows_test_mode_banner() {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		$id     = $screen ? (string) $screen->id : '';
+		if ( false !== strpos( $id, 'handypay' ) || 'dashboard' === $id ) {
+			return current_user_can( 'manage_options' );
+		}
+		// WooCommerce orders (both storages) and settings: also for shop managers, who ship the orders.
+		return in_array( $id, array( 'edit-shop_order', 'shop_order', 'woocommerce_page_wc-orders', 'woocommerce_page_wc-settings' ), true )
+			&& ( current_user_can( 'manage_options' ) || current_user_can( 'manage_woocommerce' ) );
+	}
+
+	/** Orange strip whenever test mode is on: HandyPay screens, the main dashboard, WooCommerce orders and settings. */
 	public static function maybe_render_test_mode_banner() {
-		if ( ! current_user_can( 'manage_options' ) || ! self::is_test_mode() ) {
-			$flip = get_transient( 'handypay_mode_defaulted_notice' );
-			if ( 'live' === $flip && current_user_can( 'manage_options' ) ) {
+		if ( ! self::is_test_mode() ) {
+			if ( 'live' === get_transient( 'handypay_mode_defaulted_notice' ) && current_user_can( 'manage_options' ) ) {
 				delete_transient( 'handypay_mode_defaulted_notice' );
 				echo '<div class="notice notice-success"><p><strong>HandyPay:</strong> ' . esc_html__( 'You are live. Payments now settle to your real account.', 'handypay-payments' ) . '</p></div>';
 			}
 			return;
 		}
-		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		$on_hp  = $screen && false !== strpos( (string) $screen->id, 'handypay' );
-		if ( ! $on_hp ) {
+		if ( ! self::shows_test_mode_banner() ) {
 			return;
 		}
-		$settings_url = admin_url( 'admin.php?page=' . self::MENU_SLUG );
-		echo '<div class="notice" style="border-left-color:#f97316;background:#fff7ed;"><p><strong style="color:#c2410c;">' . esc_html__( 'Test mode', 'handypay-payments' ) . '</strong> · ';
-		echo esc_html__( 'Payments use test cards only. No real money moves. Pay with card 4242 4242 4242 4242, any future expiry, any CVC.', 'handypay-payments' );
-		if ( ! get_option( 'handypay_onboarding_completed', 0 ) ) {
-			echo ' ' . esc_html__( 'Finish HandyPay onboarding to go live.', 'handypay-payments' );
+		$has_live = '' !== (string) self::get( 'api_key', '' );
+		$has_test = '' !== (string) self::get( 'test_api_key', '' );
+		echo '<div class="notice" style="border-left-color:#f97316;background:#fff7ed;"><p><strong style="color:#c2410c;">' . esc_html__( 'HandyPay test mode', 'handypay-payments' ) . '</strong> · ';
+		if ( $has_test ) {
+			echo esc_html__( 'Payments use test cards only. No real money moves, so do not ship orders paid now. Pay with card 4242 4242 4242 4242, any future expiry, any CVC.', 'handypay-payments' );
 		} else {
-			echo ' <a href="' . esc_url( $settings_url ) . '">' . esc_html__( 'Switch to live in Settings.', 'handypay-payments' ) . '</a>';
+			echo esc_html__( 'Test mode is on but there is no test API key, so nobody can pay on this site. Add a test key in Settings, or go live.', 'handypay-payments' );
+		}
+		if ( current_user_can( 'manage_options' ) ) {
+			if ( $has_live && ( ! $has_test || get_option( 'handypay_onboarding_completed', 0 ) ) ) {
+				echo ' ' . esc_html__( 'Ready for real payments?', 'handypay-payments' ) . ' <a class="button button-small" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=handypay_go_live' ), 'handypay_go_live' ) ) . '">' . esc_html__( 'Go live', 'handypay-payments' ) . '</a>';
+			} elseif ( $has_live ) {
+				echo ' ' . esc_html__( 'Finish HandyPay onboarding to go live.', 'handypay-payments' );
+			} else {
+				echo ' <a href="' . esc_url( admin_url( 'admin.php?page=' . self::MENU_SLUG ) ) . '">' . esc_html__( 'Connect HandyPay in Settings to go live.', 'handypay-payments' ) . '</a>';
+			}
 		}
 		echo '</p></div>';
+	}
+
+	/** admin-post.php handler for the "Go live" button. */
+	public static function handle_go_live() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( -1 );
+		}
+		check_admin_referer( 'handypay_go_live' );
+		if ( self::get( 'api_key', '' ) ) {
+			$opt                = get_option( self::OPTION_NAME, self::defaults() );
+			$opt['test_mode']   = 0;
+			$opt['mode_choice'] = 'live';
+			self::save( $opt );
+			add_settings_error( self::OPTION_NAME, 'handypay_live', __( 'You are live. Payments now settle to your real account.', 'handypay-payments' ), 'updated' );
+		} else {
+			add_settings_error( self::OPTION_NAME, 'handypay_live', __( 'Connect HandyPay or add your live API key first.', 'handypay-payments' ), 'error' );
+		}
+		set_transient( 'settings_errors', get_settings_errors(), 30 );
+		wp_safe_redirect( admin_url( 'admin.php?page=' . self::MENU_SLUG . '&settings-updated=1' ) );
+		exit;
+	}
+
+	// ── One-off notices ─────────────────────────────────────────────────────
+
+	/** Queue a one-off notice until an admin dismisses it. */
+	public static function flag_notice( $id ) {
+		$flags        = get_option( self::NOTICES_OPTION, array() );
+		$flags        = is_array( $flags ) ? $flags : array();
+		$flags[ $id ] = 1;
+		update_option( self::NOTICES_OPTION, $flags );
+	}
+
+	public static function dismiss_url( $id ) {
+		return wp_nonce_url( admin_url( 'admin-post.php?action=handypay_dismiss_notice&notice=' . $id ), 'handypay_dismiss_notice_' . $id );
+	}
+
+	/** admin-post.php handler for the Dismiss links. */
+	public static function handle_dismiss_notice() {
+		$id = isset( $_GET['notice'] ) ? sanitize_key( wp_unslash( $_GET['notice'] ) ) : '';
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( -1 );
+		}
+		check_admin_referer( 'handypay_dismiss_notice_' . $id );
+		if ( 'currency' === $id ) {
+			Handypay_Currency_Check::dismiss();
+		} else {
+			$flags = get_option( self::NOTICES_OPTION, array() );
+			if ( is_array( $flags ) ) {
+				unset( $flags[ $id ] );
+				update_option( self::NOTICES_OPTION, $flags );
+			}
+		}
+		wp_safe_redirect( wp_get_referer() ? wp_get_referer() : admin_url( 'admin.php?page=handypay' ) );
+		exit;
+	}
+
+	/** Changes the plugin made by itself that the merchant should know about. */
+	public static function maybe_render_flagged_notices() {
+		$flags = get_option( self::NOTICES_OPTION, array() );
+		if ( ! $flags || ! is_array( $flags ) || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$texts = array(
+			'test_mode_repaired' => __( 'Test mode was ticked in Settings although this site has no test API key. Because of that, HandyPay could not take payments here. The plugin has switched test mode off and real payments work again.', 'handypay-payments' ),
+			'webhook_restored'   => __( 'HandyPay had stopped sending payment confirmations to this site, and they are on again now. Payments made in between may still show as pending here. Compare them with your HandyPay portal.', 'handypay-payments' ),
+		);
+		foreach ( $texts as $id => $text ) {
+			if ( ! empty( $flags[ $id ] ) ) {
+				echo '<div class="notice notice-warning"><p><strong>HandyPay:</strong> ' . esc_html( $text ) . ' <a href="' . esc_url( self::dismiss_url( $id ) ) . '">' . esc_html__( 'Dismiss', 'handypay-payments' ) . '</a></p></div>';
+			}
+		}
 	}
 
 	public function __construct() {
@@ -286,6 +470,10 @@ class Handypay_Settings {
 		add_action( 'admin_init', array( __CLASS__, 'maybe_migrate_key_modes' ), 5 );
 		add_action( 'admin_init', array( __CLASS__, 'maybe_sync_onboarding_default' ), 20 );
 		add_action( 'admin_notices', array( __CLASS__, 'maybe_render_test_mode_banner' ), 5 );
+		add_action( 'admin_notices', array( __CLASS__, 'maybe_render_flagged_notices' ) );
+		add_action( 'admin_post_handypay_go_live', array( __CLASS__, 'handle_go_live' ) );
+		add_action( 'admin_post_handypay_dismiss_notice', array( __CLASS__, 'handle_dismiss_notice' ) );
+		add_filter( 'removable_query_args', array( __CLASS__, 'removable_query_args' ) );
 	}
 
 	/**
@@ -309,25 +497,28 @@ class Handypay_Settings {
 	}
 
 	/**
-	 * Connected but no webhook secret: payment confirmations will not sync
-	 * back automatically (bookings/orders only confirm when the customer
-	 * returns to the site, and link usage caps cannot count uses).
+	 * Payment confirmations are not reaching this site. HandyPay screens and the
+	 * main dashboard also cover "not set up yet" and a changed web address;
+	 * elsewhere only a real failure is shown.
 	 */
 	public static function maybe_render_webhook_missing_notice() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		if ( ! self::get( 'api_key', '' ) || self::get( 'webhook_secret', '' ) ) {
+		$mode = Handypay_Webhook_Setup::active_mode();
+		if ( ! self::get( Handypay_Webhook_Setup::key_slot( $mode ), '' ) ) {
 			return;
 		}
-		// Only nag on HandyPay screens — it's actionable there (Test connection / reconnect).
-		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		if ( ! $screen || false === strpos( (string) $screen->id, 'handypay' ) ) {
+		$state   = Handypay_Webhook_Setup::state( $mode );
+		$screen  = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		$on_hp   = $screen && ( 'dashboard' === $screen->id || false !== strpos( (string) $screen->id, 'handypay' ) );
+		$failing = 'failed' === $state['status'];
+		$unset   = ! self::get( Handypay_Webhook_Setup::secret_slot( $mode ), '' ) && 'local' !== $state['status'];
+		if ( ! $failing && ! ( $on_hp && ( $unset || in_array( $state['status'], array( 'moved', 'partial' ), true ) ) ) ) {
 			return;
 		}
-		echo '<div class="notice notice-warning"><p><strong>HandyPay:</strong> ';
-		echo esc_html__( 'Webhook not registered: payments will not confirm automatically and one-time/limited links cannot track uses. Re-run Connect (or Test connection) from Settings to register it.', 'handypay-payments' );
-		echo '</p></div>';
+		echo '<div class="notice notice-warning"><p><strong>HandyPay:</strong> ' . esc_html( Handypay_Webhook_Setup::problem_text( $mode, $state ) );
+		echo ' <a class="button button-small" href="' . esc_url( Handypay_Webhook_Setup::repair_url() ) . '">' . esc_html__( 'Repair connection', 'handypay-payments' ) . '</a></p></div>';
 	}
 
 	/**
@@ -405,25 +596,46 @@ class Handypay_Settings {
 		}
 		$state = isset( $_GET['handypay_state'] ) ? sanitize_text_field( wp_unslash( $_GET['handypay_state'] ) ) : '';
 		if ( ! $state || ! self::consume_connect_state( $state ) ) {
-			add_settings_error( self::OPTION_NAME, 'handypay_state', __( 'Connection state did not verify. Please retry the connect flow from the HandyPay settings page.', 'handypay-payments'), 'error' );
-			return;
+			$connected = '' !== (string) self::get( 'api_key', '' );
+			$message   = $connected
+				? esc_html__( 'This site is still connected to HandyPay and nothing was changed. The link you used had expired or was used before.', 'handypay-payments' )
+				: esc_html__( 'HandyPay is not connected yet: the connection request had expired, so nothing was saved. Please press Connect again.', 'handypay-payments' );
+			// Anyone can write such a link, so say exactly which key is meant: the
+			// one in use here has the same name.
+			$unused = isset( $_GET['handypay_api_key'] ) ? sanitize_text_field( wp_unslash( $_GET['handypay_api_key'] ) ) : '';
+			if ( preg_match( '/^hp_(live|test)_[\w-]{12,}$/', $unused ) && $unused !== (string) self::get( 'api_key', '' ) && $unused !== (string) self::get( 'test_api_key', '' ) ) {
+				$message .= ' ' . sprintf(
+					/* translators: 1: last four characters of an API key, 2: link to the API keys page */
+					esc_html__( 'HandyPay had already created an API key for that request, which is not used here. If your %2$s lists a key ending in %1$s, delete that one and no other.', 'handypay-payments' ),
+					'<code>' . esc_html( substr( $unused, -4 ) ) . '</code>',
+					'<a href="' . esc_url( self::portal_urls()['api_keys'] ) . '" target="_blank" rel="noopener">' . esc_html__( 'HandyPay API keys page', 'handypay-payments' ) . '</a>'
+				);
+			}
+			add_settings_error( self::OPTION_NAME, 'handypay_state', $message, 'error' );
+			self::redirect_without_secrets();
 		}
 
 		$existing = get_option( self::OPTION_NAME, self::defaults() );
+		$mode     = 'live';
 		if ( ! empty( $_GET['handypay_api_key'] ) ) {
-			$existing['api_key'] = sanitize_text_field( wp_unslash( $_GET['handypay_api_key'] ) );
+			$key  = sanitize_text_field( wp_unslash( $_GET['handypay_api_key'] ) );
+			$mode = 0 === strpos( $key, 'hp_test_' ) ? 'test' : 'live';
+			// Encrypt before storing (sanitize() also does this on the form path).
+			$existing[ Handypay_Webhook_Setup::key_slot( $mode ) ] = Handypay_Crypto::encrypt( $key );
 		}
-		// The connect flow may also pass a secret directly; otherwise we
-		// self-register the webhook below.
+		// The connect flow may also pass a secret directly; otherwise saving the
+		// new key registers the webhook (Handypay_Webhook_Setup::on_settings_saved).
 		if ( ! empty( $_GET['handypay_webhook_secret'] ) ) {
-			$existing['webhook_secret'] = sanitize_text_field( wp_unslash( $_GET['handypay_webhook_secret'] ) );
+			$existing[ Handypay_Webhook_Setup::secret_slot( $mode ) ] = Handypay_Crypto::encrypt( sanitize_text_field( wp_unslash( $_GET['handypay_webhook_secret'] ) ) );
 		}
-		// Encrypt before storing (sanitize() also does this on the form path).
-		$existing['api_key'] = Handypay_Crypto::encrypt( (string) $existing['api_key'] );
-		if ( ! empty( $existing['webhook_secret'] ) ) {
-			$existing['webhook_secret'] = Handypay_Crypto::encrypt( (string) $existing['webhook_secret'] );
+		// Test mode without a test key cannot take any payment, so connecting a
+		// live key ends it.
+		$left_test_mode = 'live' === $mode && ! empty( $existing['test_mode'] ) && ! self::get( 'test_api_key', '' );
+		if ( $left_test_mode ) {
+			$existing['test_mode']   = 0;
+			$existing['mode_choice'] = 'live';
 		}
-		update_option( self::OPTION_NAME, $existing );
+		self::save( $existing );
 		delete_transient( self::CONNECTION_TRANSIENT );
 		// Fresh connect = potentially a different account; drop any stale suspended flag
 		// and the cached plan (a previously-Pro state must not carry over).
@@ -434,69 +646,31 @@ class Handypay_Settings {
 			delete_option( Handypay_Plan::OPTION );
 		}
 
-		// Auto-register this site's webhook so the merchant never copies a secret.
-		$this->maybe_autoregister_webhook();
-
-		add_settings_error( self::OPTION_NAME, 'handypay_connected', __( 'HandyPay connected. Your payment button is ready to use.', 'handypay-payments'), 'updated' );
-
-		// Security: never leave the API key / webhook secret sitting in the URL
-		// (browser history, server access logs, Referer headers). Persist the
-		// notice, then redirect to a clean URL with the secret params stripped.
-		set_transient( 'settings_errors', get_settings_errors(), 30 );
-		$clean = remove_query_arg( array( 'handypay_api_key', 'handypay_webhook_secret', 'handypay_state' ) );
-		wp_safe_redirect( add_query_arg( 'settings-updated', 'true', $clean ) );
-		exit;
+		if ( self::is_test_mode() ) {
+			add_settings_error( self::OPTION_NAME, 'handypay_connected', __( 'HandyPay connected. You are still in test mode, so only test cards work. Turn off test mode in Settings when you are ready for real payments.', 'handypay-payments' ), 'warning' );
+		} elseif ( $left_test_mode ) {
+			add_settings_error( self::OPTION_NAME, 'handypay_connected', __( 'HandyPay connected. Test mode was switched off because this site has no test API key. Your payment button is ready to use.', 'handypay-payments' ), 'updated' );
+		} else {
+			add_settings_error( self::OPTION_NAME, 'handypay_connected', __( 'HandyPay connected. Your payment button is ready to use.', 'handypay-payments'), 'updated' );
+		}
+		self::redirect_without_secrets();
 		// phpcs:enable
 	}
 
 	/**
-	 * If we have an API key but no webhook secret yet, register this site's
-	 * webhook endpoint with HandyPay and store the returned signing secret.
-	 * Runs server-side (no CORS), so the merchant never handles a secret.
+	 * Never leave the API key or webhook secret sitting in the URL (browser
+	 * history, server access logs, Referer headers), whether connecting worked
+	 * or not. Persist the messages, then redirect to the same page without them.
 	 */
-	private function maybe_autoregister_webhook() {
-		if ( self::get( self::active_webhook_secret_key(), '' ) ) {
-			return; // already have one for this mode
-		}
-		if ( ! self::active_api_key() ) {
-			return; // nothing to authenticate with
-		}
+	private static function redirect_without_secrets() {
+		set_transient( 'settings_errors', get_settings_errors(), 30 );
+		wp_safe_redirect( add_query_arg( 'settings-updated', 'true', remove_query_arg( self::removable_query_args( array() ) ) ) );
+		exit;
+	}
 
-		$webhook_url = rest_url( 'handypay/v1/webhook' );
-
-		// HandyPay only delivers webhooks to public HTTPS endpoints. On local or
-		// non-HTTPS sites, skip the registration call entirely (it would be
-		// rejected) and explain — payments still work; they just won't sync back
-		// to this dev site automatically.
-		$host     = (string) wp_parse_url( $webhook_url, PHP_URL_HOST );
-		$is_local = in_array( $host, array( 'localhost', '127.0.0.1', '::1' ), true )
-			|| '.local' === substr( $host, -6 )
-			|| '.test' === substr( $host, -5 );
-		if ( 0 !== strpos( $webhook_url, 'https://' ) || $is_local ) {
-			add_settings_error(
-				self::OPTION_NAME,
-				'handypay_wh_local',
-				__( 'Connected! One note: webhooks need a public HTTPS site, so payment events won\'t sync back to this local/dev site automatically. Checkout still works for testing — and the webhook will register itself when you connect on your live site.', 'handypay-payments'),
-				'info'
-			);
-			return;
-		}
-
-		if ( ! class_exists( 'Handypay_Api_Client' ) ) {
-			require_once HANDYPAY_PLUGIN_DIR . 'includes/class-handypay-api-client.php';
-		}
-		$client = new Handypay_Api_Client();
-		$resp   = $client->register_webhook( $webhook_url, self::webhook_events() );
-
-		if ( is_wp_error( $resp ) ) {
-			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-				error_log( '[HandyPay] webhook auto-register failed: ' . $resp->get_error_message() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-			}
-			add_settings_error( self::OPTION_NAME, 'handypay_wh', __( 'Connected, but the webhook could not be registered automatically. Add it manually under Webhook below.', 'handypay-payments'), 'warning' );
-			return;
-		}
-
-		self::store_webhook_secret( $resp );
+	/** Second safeguard: WordPress also strips these from the address bar on admin pages. */
+	public static function removable_query_args( $args ) {
+		return array_merge( (array) $args, array( 'handypay_api_key', 'handypay_webhook_secret', 'handypay_state' ) );
 	}
 
 	/**
@@ -506,7 +680,7 @@ class Handypay_Settings {
 	 * the old pro-subscription.* entries are gone. The async pair covers
 	 * delayed-notification payment methods on the hosted page.
 	 */
-	private static function webhook_events() {
+	public static function webhook_events() {
 		return array(
 			'checkout.session.completed',
 			'checkout.session.expired',
@@ -552,89 +726,6 @@ class Handypay_Settings {
 		return $state && false !== wp_verify_nonce( $state, 'handypay_connect' );
 	}
 
-	/** Persist the signing secret from a registration response + mark the events revision current. */
-	private static function store_webhook_secret( array $resp ) {
-		$secret = (string) ( $resp['secret'] ?? '' );
-		if ( '' === $secret ) {
-			return;
-		}
-		// The endpoint was registered with the ACTIVE key, so the secret
-		// belongs to that mode's slot; events from each world verify against
-		// their own secret and that match tells the receiver the livemode.
-		$slot                = self::active_webhook_secret_key();
-		$opt                 = get_option( self::OPTION_NAME, self::defaults() );
-		$opt[ $slot ]        = Handypay_Crypto::encrypt( $secret );
-		update_option( self::OPTION_NAME, $opt );
-		update_option( self::WEBHOOK_EVENTS_REV_OPTION, self::WEBHOOK_EVENTS_REV, false );
-	}
-
-	/**
-	 * Heal existing installs: sites that registered under an older event list
-	 * (e.g. the never-emitted payment-session.* names, or lists containing
-	 * types the API now rejects) re-register once. Their endpoint otherwise
-	 * stays subscribed to dead names and payment webhooks never arrive —
-	 * bookings/orders then only confirm when the customer returns to the site.
-	 * Hooked on admin_init; cost is one option read once current.
-	 */
-	public static function ensure_webhook_events_current() {
-		// Only an admin's page load should trigger a re-registration — the
-		// operation rotates the stored signing secret.
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return;
-		}
-		if ( (int) get_option( self::WEBHOOK_EVENTS_REV_OPTION, 0 ) >= self::WEBHOOK_EVENTS_REV ) {
-			return;
-		}
-		if ( ! self::get( 'api_key', '' ) || ! self::get( 'webhook_secret', '' ) ) {
-			return; // never registered — first registration happens in the connect flow
-		}
-		$webhook_url = rest_url( 'handypay/v1/webhook' );
-		if ( 0 !== strpos( $webhook_url, 'https://' ) ) {
-			// Local/non-HTTPS site: nothing registrable; don't retry every load.
-			update_option( self::WEBHOOK_EVENTS_REV_OPTION, self::WEBHOOK_EVENTS_REV, false );
-			return;
-		}
-		if ( get_transient( 'handypay_wh_rev_lock' ) ) {
-			return; // a recent attempt failed; retry later
-		}
-		set_transient( 'handypay_wh_rev_lock', 1, HOUR_IN_SECONDS );
-
-		$client = new Handypay_Api_Client();
-
-		// Snapshot existing endpoints BEFORE registering the replacement, so a
-		// failure at any point never leaves the site without an endpoint: the
-		// old registration is only removed once the new one exists.
-		$stale_ids = array();
-		$list      = $client->list_webhook_endpoints();
-		if ( ! is_wp_error( $list ) ) {
-			$rows = isset( $list['data'] ) && is_array( $list['data'] ) ? $list['data'] : ( is_array( $list ) ? $list : array() );
-			foreach ( $rows as $row ) {
-				if ( is_array( $row ) && ! empty( $row['id'] ) && ! empty( $row['url'] )
-					&& untrailingslashit( (string) $row['url'] ) === untrailingslashit( $webhook_url ) ) {
-					$stale_ids[] = (string) $row['id'];
-				}
-			}
-		}
-
-		$resp = $client->register_webhook( $webhook_url, self::webhook_events() );
-		if ( is_wp_error( $resp ) ) {
-			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-				error_log( '[HandyPay] webhook re-register failed: ' . $resp->get_error_message() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-			}
-			return; // old endpoint untouched; lock throttles the retry to once an hour
-		}
-
-		self::store_webhook_secret( $resp );
-
-		$new_id = isset( $resp['id'] ) ? (string) $resp['id'] : '';
-		foreach ( $stale_ids as $stale_id ) {
-			if ( $stale_id !== $new_id ) {
-				$client->delete_webhook_endpoint( $stale_id );
-			}
-		}
-		delete_transient( 'handypay_wh_rev_lock' );
-	}
-
 	/** Show a sitewide admin notice until the plugin is configured. */
 	public function maybe_render_setup_notice() {
 		if ( self::is_fully_configured() ) {
@@ -678,6 +769,7 @@ class Handypay_Settings {
 				HOUR_IN_SECONDS
 			);
 			add_settings_error( self::OPTION_NAME, 'handypay_ok', __( 'Connected to HandyPay successfully.', 'handypay-payments'), 'updated' );
+			Handypay_Webhook_Setup::report( 'check' );
 		} else {
 			$msg = is_wp_error( $result ) ? $result->get_error_message() : __( 'Unknown error.', 'handypay-payments');
 			set_transient(
@@ -768,28 +860,52 @@ class Handypay_Settings {
 
 		add_settings_section(
 			'handypay_webhook',
-			__( 'Webhook', 'handypay-payments'),
-			function () {
-				if ( self::get( 'webhook_secret', '' ) ) {
-					echo '<p class="hp-inline-ok"><span class="hp-status-dot hp-status-dot--on"></span>' . esc_html__( 'Active and managed automatically. Nothing to do here.', 'handypay-payments') . '</p>';
-				} else {
-					echo '<p class="hp-muted">' . esc_html__( 'Registered automatically when you connect. Only paste a secret below if you set the webhook up manually in the portal.', 'handypay-payments') . '</p>';
-				}
-			},
+			__( 'Payment confirmations (webhook)', 'handypay-payments'),
+			array( __CLASS__, 'render_webhook_status' ),
 			self::MENU_SLUG
 		);
 
-		// Advanced/manual fallback only — hidden once a secret exists.
-		if ( ! self::get( 'webhook_secret', '' ) ) {
-			add_settings_field(
-				'webhook_secret',
-				__( 'Signing secret', 'handypay-payments'),
-				array( $this, 'field_secret' ),
-				self::MENU_SLUG,
-				'handypay_webhook',
-				array( 'key' => 'webhook_secret' )
-			);
-		}
+		add_settings_section(
+			'handypay_advanced',
+			__( 'Advanced', 'handypay-payments'),
+			function () {
+				echo '<p class="hp-muted">' . esc_html__( 'Leave these empty. HandyPay fills them in by itself. Paste a signing secret only if you created the webhook by hand in the HandyPay portal.', 'handypay-payments') . '</p>';
+			},
+			self::MENU_SLUG
+		);
+		add_settings_field(
+			'webhook_secret',
+			__( 'Signing secret', 'handypay-payments'),
+			array( $this, 'field_secret' ),
+			self::MENU_SLUG,
+			'handypay_advanced',
+			array( 'key' => 'webhook_secret' )
+		);
+		add_settings_field(
+			'test_webhook_secret',
+			__( 'Test signing secret', 'handypay-payments'),
+			array( $this, 'field_secret' ),
+			self::MENU_SLUG,
+			'handypay_advanced',
+			array( 'key' => 'test_webhook_secret' )
+		);
+
+		add_settings_section(
+			'handypay_currency',
+			__( 'Currency', 'handypay-payments'),
+			function () {
+				echo '<p>' . esc_html__( 'Buttons that name no currency of their own charge in this one. Changing it changes what those buttons charge, so check your pages afterwards.', 'handypay-payments') . '</p>';
+			},
+			self::MENU_SLUG
+		);
+		add_settings_field(
+			'default_currency',
+			__( 'Default currency', 'handypay-payments'),
+			array( $this, 'field_select' ),
+			self::MENU_SLUG,
+			'handypay_currency',
+			array( 'key' => 'default_currency', 'value' => self::default_currency(), 'options' => self::currencies() )
+		);
 
 		add_settings_section(
 			'handypay_pages',
@@ -952,6 +1068,39 @@ class Handypay_Settings {
 		);
 	}
 
+	/** What the plugin really knows about payment confirmations, per mode. */
+	public static function render_webhook_status() {
+		$shown = false;
+		foreach ( array( 'live' => __( 'Live', 'handypay-payments' ), 'test' => __( 'Test', 'handypay-payments' ) ) as $mode => $label ) {
+			if ( ! self::get( Handypay_Webhook_Setup::key_slot( $mode ), '' ) ) {
+				continue;
+			}
+			$shown = true;
+			$state = Handypay_Webhook_Setup::state( $mode );
+			$ok    = 'ok' === $state['status'];
+			if ( $ok ) {
+				/* translators: %s: how long ago */
+				$text = sprintf( __( 'Working. Last checked %s ago.', 'handypay-payments' ), human_time_diff( (int) $state['checked_at'] ) );
+				if ( '' !== $state['last_error'] ) {
+					/* translators: %s: what the site answered, e.g. "HTTP 403" */
+					$text .= ' ' . sprintf( __( 'The last message from HandyPay did not get through (%s). A security plugin or firewall on this site may be blocking HandyPay.', 'handypay-payments' ), $state['last_error'] );
+				}
+			} elseif ( 'local' === $state['status'] ) {
+				$text = Handypay_Webhook_Setup::local_text();
+			} elseif ( '' === $state['status'] || 'working' === $state['status'] ) {
+				$text = __( 'Not checked yet. Press Repair connection to check now.', 'handypay-payments' );
+			} else {
+				$text = Handypay_Webhook_Setup::problem_text( $mode, $state );
+			}
+			echo '<p class="' . ( $ok ? 'hp-inline-ok' : 'hp-muted' ) . '"><span class="hp-status-dot hp-status-dot--' . ( $ok ? 'on' : 'off' ) . '"></span><strong>' . esc_html( $label ) . ':</strong> ' . esc_html( $text ) . '</p>';
+		}
+		if ( $shown ) {
+			echo '<p><a class="button" href="' . esc_url( Handypay_Webhook_Setup::repair_url() ) . '">' . esc_html__( 'Repair connection', 'handypay-payments' ) . '</a></p>';
+		} else {
+			echo '<p class="hp-muted">' . esc_html__( 'HandyPay tells this site when a payment goes through. This is set up for you when you connect or save an API key.', 'handypay-payments' ) . '</p>';
+		}
+	}
+
 	// ── Sanitization ────────────────────────────────────────────────────────
 
 	public function sanitize( $input ) {
@@ -959,6 +1108,8 @@ class Handypay_Settings {
 		if ( ! is_array( $input ) ) {
 			return $out;
 		}
+		$existing = get_option( self::OPTION_NAME, self::defaults() );
+		$existing = is_array( $existing ) ? $existing : self::defaults();
 		if ( isset( $input['api_base'] ) ) {
 			// The API key rides in an Authorization header on every request, so
 			// the base URL must be HTTPS and one of HandyPay's own hosts —
@@ -975,6 +1126,7 @@ class Handypay_Settings {
 		$out['api_key']         = isset( $input['api_key'] ) ? sanitize_text_field( $input['api_key'] ) : '';
 		$out['test_api_key']    = isset( $input['test_api_key'] ) ? sanitize_text_field( $input['test_api_key'] ) : '';
 		$out['webhook_secret']  = isset( $input['webhook_secret'] ) ? sanitize_text_field( $input['webhook_secret'] ) : '';
+		$out['test_webhook_secret'] = isset( $input['test_webhook_secret'] ) ? sanitize_text_field( $input['test_webhook_secret'] ) : '';
 		$out['test_mode']       = ! empty( $input['test_mode'] ) ? 1 : 0;
 		// A key pasted into the wrong slot silently breaks the mode switch, so
 		// swap it into the right one by its prefix.
@@ -988,8 +1140,11 @@ class Handypay_Settings {
 			$out['test_api_key'] = '';
 			add_settings_error( self::OPTION_NAME, 'handypay_key_slot2', __( 'That key is a live key, so it was saved as your Live API key.', 'handypay-payments'), 'info' );
 		}
-		$out['success_page_id'] = isset( $input['success_page_id'] ) ? absint( $input['success_page_id'] ) : 0;
-		$out['cancel_page_id']  = isset( $input['cancel_page_id'] ) ? absint( $input['cancel_page_id'] ) : 0;
+		// A field missing from the save keeps what is stored.
+		$out['success_page_id'] = absint( $input['success_page_id'] ?? ( $existing['success_page_id'] ?? 0 ) );
+		$out['cancel_page_id']  = absint( $input['cancel_page_id'] ?? ( $existing['cancel_page_id'] ?? 0 ) );
+		$currency                = strtoupper( sanitize_text_field( (string) ( $input['default_currency'] ?? '' ) ) );
+		$out['default_currency'] = in_array( $currency, self::currency_codes(), true ) ? $currency : (string) ( $existing['default_currency'] ?? '' );
 		$out['button_text']      = isset( $input['button_text'] ) ? sanitize_text_field( $input['button_text'] ) : $out['button_text'];
 		$out['button_bg']        = isset( $input['button_bg'] ) ? self::sanitize_color( $input['button_bg'], $out['button_bg'] ) : $out['button_bg'];
 		$out['button_text_color'] = isset( $input['button_text_color'] ) ? self::sanitize_color( $input['button_text_color'], $out['button_text_color'] ) : $out['button_text_color'];
@@ -1019,26 +1174,33 @@ class Handypay_Settings {
 			update_option( Handypay_Api_Client::SUSPENDED_OPTION, 0, false );
 		}
 
-		// Don't overwrite an existing api_key/webhook_secret with empty values
-		// (so users can save other fields without re-pasting their secrets).
-		$existing = get_option( self::OPTION_NAME, self::defaults() );
-		if ( empty( $out['api_key'] ) && ! empty( $existing['api_key'] ) ) {
-			$out['api_key'] = $existing['api_key'];
+		// Don't overwrite a stored key or secret with an empty value (so users can
+		// save other fields without re-pasting their secrets). A save made by the
+		// plugin itself means exactly what it says, blanks included.
+		if ( ! self::$saving ) {
+			foreach ( array( 'api_key', 'test_api_key', 'webhook_secret', 'test_webhook_secret' ) as $slot ) {
+				if ( empty( $out[ $slot ] ) && ! empty( $existing[ $slot ] ) ) {
+					$out[ $slot ] = $existing[ $slot ];
+				}
+			}
 		}
-		if ( empty( $out['test_api_key'] ) && ! empty( $existing['test_api_key'] ) ) {
-			$out['test_api_key'] = $existing['test_api_key'];
-		}
-		if ( empty( $out['webhook_secret'] ) && ! empty( $existing['webhook_secret'] ) ) {
-			$out['webhook_secret'] = $existing['webhook_secret'];
-		}
-		$out['test_webhook_secret'] = ! empty( $existing['test_webhook_secret'] ) ? $existing['test_webhook_secret'] : '';
 
-		// Flipping the toggle by hand is an explicit choice; the onboarding
-		// default must never override it again (in either direction).
-		$previous_mode      = ! empty( $existing['test_mode'] ) ? 1 : 0;
 		$out['mode_choice'] = isset( $existing['mode_choice'] ) ? (string) $existing['mode_choice'] : '';
-		if ( $out['test_mode'] !== $previous_mode ) {
-			$out['mode_choice'] = $out['test_mode'] ? 'test' : 'live';
+		if ( self::$saving ) {
+			$out['mode_choice'] = (string) ( $input['mode_choice'] ?? $out['mode_choice'] );
+		} else {
+			// Without a test key nobody could pay at all, so test mode needs one to
+			// be turned on. Where it is on already, only the merchant ends it:
+			// saving another setting must not start real payments.
+			if ( $out['test_mode'] && empty( $existing['test_mode'] ) && empty( $out['test_api_key'] ) && ! defined( 'HANDYPAY_TEST_API_KEY' ) ) {
+				$out['test_mode'] = 0;
+				add_settings_error( self::OPTION_NAME, 'handypay_test_mode', __( 'Test mode was not turned on, because it needs a test API key and none is saved. Create one in the HandyPay portal, paste it under Test API key and try again.', 'handypay-payments' ), 'error' );
+			}
+			// Flipping the toggle by hand is an explicit choice; the onboarding
+			// default must never override it again (in either direction).
+			if ( $out['test_mode'] !== ( ! empty( $existing['test_mode'] ) ? 1 : 0 ) ) {
+				$out['mode_choice'] = $out['test_mode'] ? 'test' : 'live';
+			}
 		}
 
 		// Encrypt at rest. Plain values entering this function get wrapped;
@@ -1138,7 +1300,7 @@ class Handypay_Settings {
 	}
 
 	public function field_select( $args ) {
-		$value   = (string) self::get( $args['key'], '' );
+		$value   = (string) ( $args['value'] ?? self::get( $args['key'], '' ) );
 		$options = $args['options'] ?? array();
 		printf(
 			'<select name="%s[%s]" class="handypay-input" data-handypay-field="%s">',
@@ -1268,8 +1430,14 @@ class Handypay_Settings {
 			'show_option_none'  => __( '— None —', 'handypay-payments'),
 			'option_none_value' => 0,
 		);
-		// Output is escaped via wp_kses_post(); wp_dropdown_pages() only builds the markup ('echo' => 0).
-		echo wp_kses_post( wp_dropdown_pages( $args_dropdown ) );
+		// wp_kses_post() would strip the whole menu, so allow exactly what wp_dropdown_pages() builds.
+		echo wp_kses(
+			wp_dropdown_pages( $args_dropdown ),
+			array(
+				'select' => array( 'name' => true, 'id' => true, 'class' => true ),
+				'option' => array( 'value' => true, 'selected' => true, 'class' => true ),
+			)
+		);
 	}
 
 	// ── Page render ─────────────────────────────────────────────────────────
@@ -1326,7 +1494,7 @@ class Handypay_Settings {
 					<pre class="hp-code"><code>[handypay_pay amount="50.00" currency="USD" description="Consulting hour" button_text="Pay now"]</code></pre>
 					<dl class="hp-key-value" style="margin-top:14px">
 						<dt><code>amount</code></dt>     <dd><?php esc_html_e( 'Required. Decimal, e.g. 50.00', 'handypay-payments'); ?></dd>
-						<dt><code>currency</code></dt>   <dd><?php esc_html_e( 'ISO code; defaults to the site’s primary payment currency', 'handypay-payments'); ?></dd>
+						<dt><code>currency</code></dt>   <dd><?php esc_html_e( 'ISO code; defaults to the Default currency set above', 'handypay-payments'); ?></dd>
 						<dt><code>description</code></dt><dd><?php esc_html_e( 'Shown to the customer at checkout', 'handypay-payments'); ?></dd>
 						<dt><code>button_text</code></dt><dd><?php esc_html_e( 'Overrides the default below', 'handypay-payments'); ?></dd>
 						<dt><code>customer_email</code></dt><dd><?php esc_html_e( 'Pre-fills the checkout email', 'handypay-payments'); ?></dd>

@@ -26,11 +26,14 @@ final class Handypay_Plugin {
 		// plugin's text domain ("handypay") since WP 4.6, so no manual
 		// load_plugin_textdomain() call is required here.
 
-		// One-time-per-version data migrations.
-		add_action( 'admin_init', array( $this, 'maybe_upgrade' ) );
-		// Re-register the webhook when the subscribed event list is outdated
-		// (older installs subscribed to names the backend never emits).
-		add_action( 'admin_init', array( 'Handypay_Settings', 'ensure_webhook_events_current' ) );
+		// One-time-per-version data migrations. On any request, because an
+		// automatic update may be followed by customers long before an admin.
+		add_action( 'init', array( $this, 'maybe_upgrade' ), 5 );
+		// Keep the webhook registered (checked daily and when a key changes).
+		Handypay_Webhook_Setup::init();
+		// Pages whose pay button names no currency.
+		add_action( 'admin_init', array( 'Handypay_Currency_Check', 'maybe_scan' ), 40 );
+		add_action( 'admin_notices', array( 'Handypay_Currency_Check', 'maybe_render_notice' ) );
 
 		// Eager-load the at-rest crypto helper so Handypay_Settings::get/sanitize
 		// can use it without the autoloader race when secrets are touched early.
@@ -56,7 +59,7 @@ final class Handypay_Plugin {
 		new Handypay_Webhook();
 
 		// Frontend asset registration is centralised here.
-		add_action( 'wp_enqueue_scripts', array( $this, 'register_frontend_assets' ) );
+		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'register_frontend_assets' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'register_admin_assets' ) );
 
 		// Convenience link on the Plugins screen.
@@ -65,8 +68,9 @@ final class Handypay_Plugin {
 
 	/**
 	 * Register (but don't enqueue) frontend assets so the shortcode can pull them in on demand.
+	 * The payment link page calls this itself: it never reaches wp_enqueue_scripts.
 	 */
-	public function register_frontend_assets() {
+	public static function register_frontend_assets() {
 		// Inter @font-face declarations (bundled UI typeface).
 		wp_register_style(
 			'handypay-fonts',
@@ -172,7 +176,17 @@ final class Handypay_Plugin {
 	 */
 	public function maybe_upgrade() {
 		$installed = get_option( 'handypay_version', '' );
+		if ( $installed === HANDYPAY_VERSION || ! Handypay_Db::lock( 'upgrade', 5 * MINUTE_IN_SECONDS ) ) {
+			return;
+		}
+		// Another request may have finished the upgrade between our first look and
+		// the lock. Working on from the old copy would undo what it did.
+		foreach ( array( 'alloptions', 'notoptions', 'handypay_version', Handypay_Settings::OPTION_NAME ) as $cached ) {
+			wp_cache_delete( $cached, 'options' );
+		}
+		$installed = get_option( 'handypay_version', '' );
 		if ( $installed === HANDYPAY_VERSION ) {
+			Handypay_Db::unlock( 'upgrade' );
 			return;
 		}
 
@@ -180,20 +194,33 @@ final class Handypay_Plugin {
 		Handypay_Db::create_table();
 
 		$settings = get_option( Handypay_Settings::OPTION_NAME, array() );
-		if ( is_array( $settings ) ) {
+		if ( is_array( $settings ) && $settings && version_compare( (string) $installed, '1.0.1', '<' ) ) {
 			// The button defaults changed from slate (#111111 / #222222) to
 			// HandyPay green. Migrate ONLY installs that never customised them,
-			// so we don't clobber a merchant's deliberate black button.
+			// so we don't clobber a merchant's deliberate black button. Installs
+			// at 1.0.1 or newer have been through this once already.
 			if ( isset( $settings['button_bg'] ) && '#111111' === strtolower( $settings['button_bg'] ) ) {
 				$settings['button_bg'] = '#11ac35';
 			}
 			if ( isset( $settings['button_hover_bg'] ) && '#222222' === strtolower( $settings['button_hover_bg'] ) ) {
 				$settings['button_hover_bg'] = '#0b8e2a';
 			}
-			update_option( Handypay_Settings::OPTION_NAME, $settings );
+			Handypay_Settings::save( $settings );
+		}
+
+		// 1.2.1: move a test key out of the live slot, undo a test mode that
+		// blocks every payment, and stop the default currency from moving.
+		Handypay_Settings::maybe_migrate_key_modes();
+		Handypay_Settings::maybe_repair_test_mode();
+		// Only for sites from before 1.2.1. A new one has nothing to keep, and its
+		// shop currency may not be set yet.
+		if ( version_compare( $installed ? (string) $installed : '0', '1.2.1', '<' )
+			&& ( $installed || Handypay_Settings::get( 'api_key', '' ) || Handypay_Settings::get( 'test_api_key', '' ) ) ) {
+			Handypay_Settings::fix_default_currency();
 		}
 
 		update_option( 'handypay_version', HANDYPAY_VERSION );
+		Handypay_Db::unlock( 'upgrade' );
 	}
 
 	public function plugin_action_links( $links ) {

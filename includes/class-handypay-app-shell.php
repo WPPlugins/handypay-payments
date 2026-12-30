@@ -104,18 +104,22 @@ class Handypay_App_Shell {
 
 		// Re-render OUR OWN safety-critical notices, since the strip above would
 		// otherwise hide them exactly where they matter most: suspended account,
-		// API base pointing off-platform, secrets stored unencrypted, and a
-		// missing webhook registration. Wrapped so they sit in the app canvas.
+		// API base pointing off-platform, secrets stored unencrypted, a missing
+		// webhook registration, test mode, and changes the plugin made or needs
+		// checked. Wrapped so they sit in the app canvas.
 		if ( class_exists( 'Handypay_Settings' ) ) {
 			ob_start();
 			Handypay_Settings::maybe_render_suspended_notice();
 			Handypay_Settings::maybe_warn_api_base_changed();
 			Handypay_Settings::maybe_render_crypto_notice();
+			Handypay_Settings::maybe_render_test_mode_banner();
 			Handypay_Settings::maybe_render_webhook_missing_notice();
+			Handypay_Settings::maybe_render_flagged_notices();
+			Handypay_Currency_Check::maybe_render_notice();
 			$shell_notices = trim( (string) ob_get_clean() );
-			if ( '' !== $shell_notices ) {
-				echo '<div class="handypay-shell-notice">' . $shell_notices . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built exclusively from our own escaped notice renderers.
-			}
+			// WordPress moves every notice on the page to just after this marker.
+			// Without it they land inside the page title's row and squash it.
+			echo '<div class="handypay-shell-notice"><hr class="wp-header-end">' . $shell_notices . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built exclusively from our own escaped notice renderers.
 		}
 
 		// The setup wizard is a distraction-free fullscreen page (LatePoint-style):

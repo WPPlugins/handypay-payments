@@ -181,7 +181,7 @@ class Handypay_Plan {
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT amount_cents FROM {$table} WHERE status = 'paid' AND created_at >= %s",
+				"SELECT amount_cents, currency, livemode FROM {$table} WHERE status = 'paid' AND created_at >= %s",
 				$since
 			),
 			ARRAY_A
@@ -195,8 +195,10 @@ class Handypay_Plan {
 		$count      = 0;
 		$fees_free  = 0;
 		$fees_pro   = 0;
+		$real_usd   = true;
 		foreach ( $rows as $r ) {
 			$amt = (int) $r['amount_cents'];
+			$real_usd   = $real_usd && 'USD' === $r['currency'] && (int) $r['livemode'];
 			$volume    += $amt;
 			$count     += 1;
 			$fees_free += self::fee_cents_for( $amt, $free );
@@ -208,7 +210,8 @@ class Handypay_Plan {
 			'count'           => $count,
 			'fees_free_cents' => $fees_free,
 			'fees_pro_cents'  => $fees_pro,
-			'savings_cents'   => max( 0, $fees_free - $fees_pro ),
+			// Compared with a price in US dollars, so only real US dollar sales count.
+			'savings_cents'   => $real_usd ? max( 0, $fees_free - $fees_pro ) : 0,
 			'avg_fee_cents'   => $count > 0 ? (int) round( $fees_free / $count ) : 0,
 		);
 	}

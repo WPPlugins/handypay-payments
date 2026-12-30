@@ -105,7 +105,7 @@ class Handypay_Admin_Plan {
 							<span class="hp-tag-quiet"><?php echo 'past_due' === $status ? esc_html__( 'Past due', 'handypay-payments' ) : esc_html__( 'Active', 'handypay-payments' ); ?></span>
 						</div>
 						<div class="hp-plan-row__price">
-							<?php echo $is_pro ? esc_html__( '$29/mo', 'handypay-payments' ) : esc_html__( '$0/mo', 'handypay-payments' ); ?>
+							<?php echo $is_pro ? esc_html__( 'US$14.99/mo', 'handypay-payments' ) : esc_html__( 'US$0/mo', 'handypay-payments' ); ?>
 						</div>
 					</div>
 					<dl class="hp-key-value">
@@ -166,7 +166,7 @@ class Handypay_Admin_Plan {
 									<?php
 									printf(
 										/* translators: 1: pro rate, 2: free rate */
-										esc_html__( 'Pro charges %1$s instead of %2$s per transaction. The $29 plan pays for itself once your monthly fee savings exceed $29.', 'handypay-payments' ),
+										esc_html__( 'Pro charges %1$s instead of %2$s per transaction. The US$14.99 plan pays for itself once your monthly fee savings exceed US$14.99.', 'handypay-payments' ),
 										esc_html( Handypay_Plan::format_rate( $pro_rate ) ),
 										esc_html( Handypay_Plan::format_rate( $free_rate ) )
 									);
@@ -209,7 +209,7 @@ class Handypay_Admin_Plan {
 						<tr>
 							<th></th>
 							<th><?php esc_html_e( 'Free', 'handypay-payments' ); ?></th>
-							<th><?php esc_html_e( 'Pro', 'handypay-payments' ); ?></th>
+							<th><?php esc_html_e( 'Pro (US$14.99/mo)', 'handypay-payments' ); ?></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -248,6 +248,7 @@ class Handypay_Admin_Plan {
 				</table>
 				<p class="hp-muted">
 					<?php esc_html_e( 'Custom logo, colors, and footer on your payment page are available through the HandyPay Pro add-on (installed separately).', 'handypay-payments' ); ?>
+					<?php esc_html_e( 'Only want your own branding? HandyPay Brand is US$5.99/mo and keeps the Free transaction fee.', 'handypay-payments' ); ?>
 				</p>
 			</section>
 			<?php endif; ?>

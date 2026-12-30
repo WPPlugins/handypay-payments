@@ -108,6 +108,7 @@ class Handypay_Setup_Wizard {
 			</div>
 
 			<div class="hp-wizard__body">
+				<?php settings_errors( Handypay_Settings::OPTION_NAME ); ?>
 				<header class="hp-wizard__head">
 					<h1 class="hp-wizard__title"><?php esc_html_e( 'Welcome to HandyPay', 'handypay-payments'); ?></h1>
 					<p class="hp-wizard__lede"><?php esc_html_e( 'Three quick steps to start accepting payments on your site.', 'handypay-payments'); ?></p>

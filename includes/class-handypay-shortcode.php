@@ -28,7 +28,7 @@ class Handypay_Shortcode {
 		$atts = shortcode_atts(
 			array(
 				'amount'         => '',     // decimal, e.g. "50.00"
-				'currency'       => Handypay_Db::primary_currency(),
+				'currency'       => '',     // blank = the default currency from Settings
 				'description'    => '',
 				'quantity'       => 1,
 				'customer_email' => '',
@@ -81,12 +81,21 @@ class Handypay_Shortcode {
 			}
 		}
 
+		$unnamed = '' === trim( (string) $atts['currency'] );
+		if ( $unnamed ) {
+			$atts['currency'] = Handypay_Settings::default_currency();
+		}
+
 		$amount_cents = self::to_cents( $atts['amount'], $atts['currency'] );
 		if ( $amount_cents <= 0 ) {
 			if ( current_user_can( 'edit_posts' ) ) {
 				return '<div class="handypay-error">' . esc_html__( 'HandyPay: invalid or missing amount.', 'handypay-payments') . '</div>';
 			}
 			return '';
+		}
+
+		if ( $unnamed && ! is_admin() && ! ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) { // not for previews in the editor
+			Handypay_Settings::keep_currency( $atts['currency'] );
 		}
 
 		// Build a signed payload so the AJAX handler can trust the amount/currency/etc
@@ -275,7 +284,8 @@ class Handypay_Shortcode {
 		Handypay_Db::insert_pending(
 			array(
 				'session_id'     => $session_id,
-				'amount_cents'   => $payload['amount_cents'],
+				// The whole charge, so the confirmation (and a refund) matches this row.
+				'amount_cents'   => $payload['amount_cents'] * $payload['quantity'],
 				'currency'       => $payload['currency'],
 				'description'    => $payload['description'],
 				'customer_email' => $payload['customer_email'],

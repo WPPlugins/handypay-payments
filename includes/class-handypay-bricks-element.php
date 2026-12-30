@@ -46,7 +46,7 @@ class Handypay_Bricks_Element extends \Bricks\Element {
 				Handypay_Settings::currency_codes(),
 				Handypay_Settings::currency_codes()
 			),
-			'default' => Handypay_Db::primary_currency(),
+			'default' => Handypay_Settings::default_currency(),
 		);
 		$this->controls['description'] = array(
 			'tab'   => 'content',

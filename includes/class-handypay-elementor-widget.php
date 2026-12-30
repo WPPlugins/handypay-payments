@@ -61,10 +61,16 @@ class Handypay_Elementor_Widget extends \Elementor\Widget_Base {
 			array(
 				'label'   => __( 'Currency', 'handypay-payments'),
 				'type'    => \Elementor\Controls_Manager::SELECT,
-				'default' => Handypay_Db::primary_currency(),
-				'options' => array_combine(
-					Handypay_Settings::currency_codes(),
-					Handypay_Settings::currency_codes()
+				// Elementor does not save a choice that equals the default, so the
+				// default is "none": every currency picked here is really stored.
+				'default' => '',
+				'options' => array_merge(
+					/* translators: %s: currency code */
+					array( '' => sprintf( __( 'Default currency (%s)', 'handypay-payments'), Handypay_Settings::default_currency() ) ),
+					array_combine(
+						Handypay_Settings::currency_codes(),
+						Handypay_Settings::currency_codes()
+					)
 				),
 			)
 		);

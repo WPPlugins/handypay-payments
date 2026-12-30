@@ -17,6 +17,16 @@
 	var defaultCurrency = blockData.currency || 'USD';
 	var currencyOptions = blockData.currencyOptions || [ 'USD' ];
 
+	/**
+	 * What the server will charge for the typed amount, or '' when the way it is
+	 * written could be read two ways (50,00 would become 5,000.00).
+	 */
+	function readAmount( typed ) {
+		var plain = String( typed ).replace( /[^0-9.,]/g, '' );
+		if ( ! /^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test( plain ) ) { return ''; }
+		return parseFloat( plain.replace( /,/g, '' ) ).toFixed( 2 );
+	}
+
 	blocks.registerBlockType( 'handypay/pay-button', {
 		apiVersion: 2,
 		title: __( 'HandyPay Button', 'handypay' ),
@@ -27,12 +37,20 @@
 		supports: { align: [ 'left', 'center', 'right' ], html: false },
 		attributes: {
 			amount: { type: 'string', default: '' },
-			currency: { type: 'string', default: defaultCurrency },
+			// No real default: the editor leaves out a value that equals the default.
+			currency: { type: 'string', default: '' },
 			description: { type: 'string', default: '' },
 			buttonText: { type: 'string', default: '' },
 			link: { type: 'string', default: '' },
 			bgColor: { type: 'string', default: '' },
 			textColor: { type: 'string', default: '' },
+			hoverBg: { type: 'string', default: '' },
+			radius: { type: 'string', default: '' },
+			paddingX: { type: 'string', default: '' },
+			paddingY: { type: 'string', default: '' },
+			fontSize: { type: 'string', default: '' },
+			fontWeight: { type: 'string', default: '' },
+			font: { type: 'string', default: '' },
 			size: { type: 'string', default: '' },
 			align: { type: 'string', default: '' }
 		},
@@ -41,6 +59,28 @@
 			var a = props.attributes;
 			var set = props.setAttributes;
 			var blockProps = useBlockProps();
+			// A new block writes its currency into the page at once. An older block
+			// that has a price but no currency is left for a person to decide: it
+			// may have changed currency by itself in an earlier version.
+			element.useEffect( function () {
+				if ( ! a.currency && ! a.amount && ! a.link ) {
+					var editor = window.wp.data && window.wp.data.dispatch( 'core/block-editor' );
+					if ( editor && editor.__unstableMarkNextChangeAsNotPersistent ) {
+						editor.__unstableMarkNextChangeAsNotPersistent(); // not a step of its own in Undo
+					}
+					set( { currency: defaultCurrency } );
+				}
+			}, [] );
+			var charges = '';
+			if ( a.link ) {
+				charges = __( 'Charges the price and currency of the saved button', 'handypay' ) + ' "' + a.link + '".';
+			} else if ( a.amount && ! readAmount( a.amount ) ) {
+				charges = __( 'Write the amount like 50.00, with a point before the cents.', 'handypay' );
+			} else if ( a.amount && a.currency ) {
+				charges = __( 'Charges', 'handypay' ) + ' ' + readAmount( a.amount ) + ' ' + a.currency;
+			} else if ( a.amount ) {
+				charges = __( 'No currency is saved with this button. It charges your default currency:', 'handypay' ) + ' ' + readAmount( a.amount ) + ' ' + defaultCurrency + '. ' + __( 'Choose the currency under Payment, then update the page.', 'handypay' );
+			}
 			var field = function ( label, key, help ) {
 				return e( TextControl, {
 					label: label,
@@ -63,7 +103,7 @@
 						e( SelectControl, {
 							label: __( 'Currency', 'handypay' ),
 							value: a.currency,
-							options: currencyOptions.map( function ( c ) { return { label: c, value: c }; } ),
+							options: ( a.currency ? [] : [ { label: __( 'Choose a currency', 'handypay' ), value: '' } ] ).concat( currencyOptions.map( function ( c ) { return { label: c, value: c }; } ) ),
 							onChange: function ( v ) { set( { currency: v } ); }
 						} ),
 						field( __( 'Description', 'handypay' ), 'description' ),
@@ -104,7 +144,8 @@
 					block: 'handypay/pay-button',
 					attributes: a,
 					httpMethod: 'POST'
-				} )
+				} ),
+				charges ? e( 'p', { style: { margin: '6px 0 0', fontSize: '12px', opacity: 0.75 } }, charges ) : null
 			);
 		},
 

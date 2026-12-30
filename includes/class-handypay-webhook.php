@@ -119,7 +119,8 @@ class Handypay_Webhook {
 				Handypay_Db::update_status_by_session( $session_id, $status );
 				// If this session belonged to a payment link and just got paid,
 				// bump the link's use_count so one-time / capped links retire correctly.
-				if ( 'paid' === $status && $row && ! empty( $row['link_id'] ) ) {
+				// Trying a link out with a test card does not use it up.
+				if ( 'paid' === $status && 1 === $livemode && $row && ! empty( $row['link_id'] ) ) {
 					Handypay_Links_Db::increment_use_count( (int) $row['link_id'] );
 				}
 			}

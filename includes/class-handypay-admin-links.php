@@ -58,7 +58,6 @@ class Handypay_Admin_Links {
 		<div class="wrap handypay-wrap">
 			<h1 class="wp-heading-inline"><?php esc_html_e( 'Payment Buttons', 'handypay-payments'); ?></h1>
 			<a href="<?php echo esc_url( $new_url ); ?>" class="page-title-action"><?php esc_html_e( 'Create new button', 'handypay-payments'); ?></a>
-			<hr class="wp-header-end" />
 
 			<?php settings_errors( 'handypay_links' ); ?>
 
@@ -200,7 +199,7 @@ class Handypay_Admin_Links {
 						<div class="hp-field">
 							<label for="hp-name"><?php esc_html_e( 'Name', 'handypay-payments'); ?></label>
 							<input id="hp-name" type="text" name="name" value="<?php echo esc_attr( (string) $v( 'name' ) ); ?>" required data-prev-name />
-							<p class="hp-help"><?php esc_html_e( 'Internal label. Customers won\'t see this.', 'handypay-payments'); ?></p>
+							<p class="hp-help"><?php esc_html_e( 'Customers see this name on the payment page and at checkout.', 'handypay-payments'); ?></p>
 						</div>
 						<div class="hp-field">
 							<label for="hp-slug"><?php esc_html_e( 'Slug', 'handypay-payments'); ?></label>
@@ -217,7 +216,7 @@ class Handypay_Admin_Links {
 								<label for="hp-cur"><?php esc_html_e( 'Currency', 'handypay-payments'); ?></label>
 								<select id="hp-cur" name="currency" data-prev-cur>
 									<?php foreach ( self::currencies() as $code ) : ?>
-										<option value="<?php echo esc_attr( $code ); ?>" <?php selected( $v( 'currency', Handypay_Db::primary_currency() ), $code ); ?>><?php echo esc_html( $code ); ?></option>
+										<option value="<?php echo esc_attr( $code ); ?>" <?php selected( $v( 'currency', Handypay_Settings::default_currency() ), $code ); ?>><?php echo esc_html( $code ); ?></option>
 									<?php endforeach; ?>
 								</select>
 							</div>
@@ -354,8 +353,8 @@ class Handypay_Admin_Links {
 		$data = array(
 			'name'              => sanitize_text_field( wp_unslash( $_POST['name'] ?? '' ) ),
 			'slug'              => sanitize_title( wp_unslash( $_POST['slug'] ?? '' ) ),
-			'amount_cents'      => Handypay_Shortcode::to_cents( sanitize_text_field( wp_unslash( $_POST['amount'] ?? '' ) ), sanitize_text_field( wp_unslash( $_POST['currency'] ?? Handypay_Db::primary_currency() ) ) ),
-			'currency'          => sanitize_text_field( wp_unslash( $_POST['currency'] ?? Handypay_Db::primary_currency() ) ),
+			'amount_cents'      => Handypay_Shortcode::to_cents( sanitize_text_field( wp_unslash( $_POST['amount'] ?? '' ) ), sanitize_text_field( wp_unslash( $_POST['currency'] ?? Handypay_Settings::default_currency() ) ) ),
+			'currency'          => sanitize_text_field( wp_unslash( $_POST['currency'] ?? Handypay_Settings::default_currency() ) ),
 			'description'       => isset( $_POST['description'] ) ? wp_kses_post( wp_unslash( $_POST['description'] ) ) : '',
 			'button_text'       => isset( $_POST['button_text'] ) ? sanitize_text_field( wp_unslash( $_POST['button_text'] ) ) : '',
 			'reusable'          => ! empty( $_POST['reusable'] ),
@@ -417,6 +416,10 @@ class Handypay_Admin_Links {
 	// ── Helpers ─────────────────────────────────────────────────────────────
 
 	public static function public_url( $slug ) {
+		// Plain permalinks have no address rules, so /handypay/pay/... would be "not found".
+		if ( '' === (string) get_option( 'permalink_structure' ) ) {
+			return home_url( '/?' . Handypay_Link_Page::QUERY_VAR . '=' . str_replace( '%', '%25', $slug ) );
+		}
 		return home_url( '/handypay/pay/' . $slug );
 	}
 

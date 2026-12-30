@@ -231,6 +231,16 @@ class Handypay_Api_Client {
 	}
 
 	/**
+	 * POST /v1/webhook-endpoints/{id}/rotate-secret: a new signing secret for an
+	 * active endpoint, for when this site does not hold the current one.
+	 *
+	 * @return array|WP_Error  The record including `secret`.
+	 */
+	public function rotate_webhook_secret( $id ) {
+		return $this->request( 'POST', '/v1/webhook-endpoints/' . rawurlencode( (string) $id ) . '/rotate-secret', array() );
+	}
+
+	/**
 	 * POST /v1/refunds — refund a payment in full or in part. The backend
 	 * resolves the PaymentIntent / charge from the checkout session, so the
 	 * plugin only needs the session id (+ optional amount for a partial refund).
