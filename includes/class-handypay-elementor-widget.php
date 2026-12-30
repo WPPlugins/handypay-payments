@@ -198,7 +198,7 @@ class Handypay_Elementor_Widget extends \Elementor\Widget_Base {
 		$opts = array( '' => __( 'Default (theme/settings)', 'handypay-payments') );
 		if ( class_exists( 'Handypay_Fonts' ) ) {
 			foreach ( Handypay_Fonts::all_choices() as $f ) {
-				$opts[ $f['id'] ] = $f['label'] . ' — ' . $f['group'];
+				$opts[ $f['id'] ] = $f['label'] . ' (' . $f['group'] . ')';
 			}
 		}
 		return $opts;

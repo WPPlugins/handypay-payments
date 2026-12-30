@@ -18,6 +18,16 @@ class Handypay_Webhook {
 	const NAMESPACE = 'handypay/v1';
 	const ROUTE     = '/webhook';
 
+	/**
+	 * Limits for a payment whose customer also pays HandyPay's fee. HandyPay
+	 * charges ( price + fixed fee ) / ( 1 - rate ), with a rate of at most 5.9% and
+	 * US$0.40 in the payment's currency. The rate and the fixed fee here are about
+	 * twice that, so a changed fee or exchange rate never leaves a paid payment
+	 * unconfirmed.
+	 */
+	const FEE_RATE_LIMIT  = 0.1;
+	const FIXED_FEE_LIMIT = array( 'USD' => 80, 'CAD' => 110, 'JMD' => 13000, 'TTD' => 550, 'XCD' => 220, 'BSD' => 80, 'DOP' => 5000, 'GYD' => 17000, 'ZAR' => 1500, 'EUR' => 80, 'GBP' => 80, 'AUD' => 125, 'BBD' => 160 );
+
 	public function __construct() {
 		add_action( 'rest_api_init', array( $this, 'register_route' ) );
 	}
@@ -90,14 +100,17 @@ class Handypay_Webhook {
 		}
 
 		// Built-in handling: reconcile our payments table.
+		$saved      = true;
 		$session_id = self::pluck_session_id( $type, $data );
-		if ( $session_id ) {
+		if ( 0 === strpos( $type, 'charge.' ) ) {
+			$saved = self::money_back( $type, $data, $livemode );
+		} elseif ( $session_id ) {
 			$status = self::map_event_to_status( $type );
 			// Delayed-notification methods (bank debits etc.): the session
-			// completes before money moves. Leave the row pending — the
+			// completes before money moves. The row stays pending until the
 			// async_payment_succeeded / async_payment_failed event settles it.
 			if ( 'checkout.session.completed' === $type && 'unpaid' === (string) ( $data['payment_status'] ?? '' ) ) {
-				$status = null;
+				$status = 'pending';
 			}
 			if ( $status ) {
 				$row = Handypay_Db::find_by_session( $session_id );
@@ -116,14 +129,41 @@ class Handypay_Webhook {
 					set_transient( $dedupe_key, 1, WEEK_IN_SECONDS );
 					return new WP_REST_Response( array( 'received' => true, 'skipped' => 'mode_mismatch' ), 200 );
 				}
-				Handypay_Db::update_status_by_session( $session_id, $status );
+				$extra = $row ? self::found_out( $data, $row ) : array();
+				$meta  = $row ? self::row_meta( $row ) : array();
+				if ( 'paid' === $status && ! empty( $meta['pass_fees'] ) ) {
+					// The row keeps the price, which is what the merchant receives.
+					$extra['metadata'] = wp_json_encode( array( 'customer_paid_cents' => (int) $data['amount_total'] ) + $meta );
+				}
+				// Reports can come late or twice. A payment only moves forward: one that
+				// was refunded or disputed since is not simply "paid" again.
+				$from = 'paid' === $status ? array( 'pending', 'failed', 'expired' ) : array( 'pending', 'failed' );
+				if ( $row && ! in_array( $row['status'], $from, true ) ) {
+					$status = $row['status'];
+				}
+				$newly_paid = 'paid' === $status && $row && 'paid' !== $row['status'];
+				$saved = false !== Handypay_Db::update_status_by_session( $session_id, $status, $extra );
+				if ( ! $saved && isset( $extra['payment_intent'] ) ) {
+					// The new column may not be there yet. That somebody paid matters more.
+					unset( $extra['payment_intent'] );
+					$saved = false !== Handypay_Db::update_status_by_session( $session_id, $status, $extra );
+				}
 				// If this session belonged to a payment link and just got paid,
 				// bump the link's use_count so one-time / capped links retire correctly.
 				// Trying a link out with a test card does not use it up.
-				if ( 'paid' === $status && 1 === $livemode && $row && ! empty( $row['link_id'] ) ) {
+				if ( $saved && $newly_paid && 1 === $livemode && ! empty( $row['link_id'] ) ) {
 					Handypay_Links_Db::increment_use_count( (int) $row['link_id'] );
 				}
+				if ( $saved && $newly_paid ) {
+					self::catch_up( self::id_of( $data['payment_intent'] ?? null ), $livemode );
+				}
 			}
+		}
+
+		if ( ! $saved && ! Handypay_Db::table_missing() ) {
+			// Not written down: HandyPay sends it again after an error. Without a table
+			// that would not help, and orders and bookings have been dealt with above.
+			return new WP_REST_Response( array( 'error' => 'not_saved' ), 500 );
 		}
 
 		// Mark the event processed only after the work is done — a fatal above
@@ -134,16 +174,108 @@ class Handypay_Webhook {
 		return new WP_REST_Response( array( 'received' => true ), 200 );
 	}
 
+	/**
+	 * A refund or dispute, wherever it was started: this site, the portal, the
+	 * app or the customer's bank. Payments confirmed before 1.3.0 did not store
+	 * their payment id and are not found.
+	 *
+	 * @return bool False when it could not be saved.
+	 */
+	private static function money_back( $type, array $data, $livemode ) {
+		$pi     = self::id_of( $data['payment_intent'] ?? null );
+		$closed = 'handypay_dispute_closed_' . md5( (string) ( $data['id'] ?? '' ) );
+		$row    = Handypay_Db::find_by_payment_intent( $pi, $livemode );
+		if ( ! $row || ! in_array( $row['status'], array( 'paid', 'refunded', 'disputed', 'dispute_lost' ), true ) ) {
+			// Reports can overtake each other. Keep it in case this payment is confirmed here later.
+			if ( '' !== $pi ) {
+				$early   = self::early( $pi, $livemode );
+				$early[] = array( $type, array( 'payment_intent' => $pi ) + array_intersect_key( $data, array_flip( array( 'id', 'status', 'refunded', 'amount_refunded' ) ) ) );
+				set_transient( self::early_key( $pi, $livemode ), array_slice( $early, -10 ), WEEK_IN_SECONDS );
+			}
+			return true;
+		}
+		$price  = (int) $row['amount_cents'];
+		$back   = (int) $row['amount_refunded_cents'];
+		$status = $row['status'];
+		if ( 'charge.refunded' === $type ) {
+			// The event says how much was given back in total. When the customer
+			// also paid the fee that can be more than the price.
+			$all  = ! empty( $data['refunded'] ) || (int) ( $data['amount_refunded'] ?? 0 ) >= $price;
+			$back = $all ? $price : max( $back, (int) ( $data['amount_refunded'] ?? 0 ) );
+			if ( $all && 'paid' === $status ) {
+				$status = 'refunded';
+			}
+		} elseif ( 'charge.dispute.created' === $type && 'paid' === $status && ! get_transient( $closed ) ) {
+			$status = 'disputed';
+		} elseif ( 'charge.dispute.closed' === $type && in_array( $status, array( 'paid', 'disputed' ), true ) ) {
+			// The report that it was opened may still be on its way, and must not open it again.
+			set_transient( $closed, 1, WEEK_IN_SECONDS );
+			$lost   = 'lost' === (string) ( $data['status'] ?? '' );
+			$status = $lost ? 'dispute_lost' : ( $back >= $price ? 'refunded' : 'paid' );
+			$back   = $lost ? $price : $back;
+		}
+		if ( $status === $row['status'] && $back === (int) $row['amount_refunded_cents'] ) {
+			return true;
+		}
+		return false !== Handypay_Db::update_status_by_session( $row['session_id'], $status, array( 'amount_refunded_cents' => $back ) );
+	}
+
+	private static function early_key( $payment_intent, $livemode ) {
+		return 'handypay_early_' . md5( (int) $livemode . $payment_intent );
+	}
+
+	/** Refunds and disputes that came before their payment was confirmed. */
+	private static function early( $payment_intent, $livemode ) {
+		$early = get_transient( self::early_key( $payment_intent, $livemode ) );
+		return is_array( $early ) ? $early : array();
+	}
+
+	private static function catch_up( $payment_intent, $livemode ) {
+		$early = '' === $payment_intent ? array() : self::early( $payment_intent, $livemode );
+		foreach ( $early as $report ) {
+			self::money_back( $report[0], $report[1], $livemode );
+		}
+		if ( $early ) {
+			delete_transient( self::early_key( $payment_intent, $livemode ) );
+		}
+	}
+
+	/** What a finished checkout tells us that we did not know: HandyPay's payment id and who paid. */
+	private static function found_out( array $data, array $row ) {
+		$new = array();
+		$pi  = self::id_of( $data['payment_intent'] ?? null );
+		if ( '' !== $pi && empty( $row['payment_intent'] ) ) {
+			$new['payment_intent'] = $pi;
+		}
+		$email = sanitize_email( (string) ( $data['customer_details']['email'] ?? ( $data['customer_email'] ?? '' ) ) );
+		if ( '' !== $email && empty( $row['customer_email'] ) ) {
+			$new['customer_email'] = $email;
+		}
+		return $new;
+	}
+
 	// ── Helpers ─────────────────────────────────────────────────────────────
+
+	/** A string id, or the id of an expanded object. */
+	private static function id_of( $value ) {
+		return is_array( $value ) ? (string) ( $value['id'] ?? '' ) : (string) $value;
+	}
 
 	/**
 	 * Does a (signature-valid) event actually describe the local row? Compares
 	 * amount, currency, and — when present — the originating site, each only
 	 * when the event carries the field. Sessions deliver the raw Stripe object,
 	 * so amount_total / currency / metadata.wp_home are all on `$data`.
+	 * When the customer also pays the fee, both amount and currency must be there
+	 * and the amount may lie between the price and the price with fees.
 	 */
 	private static function event_matches_row( array $data, array $row ) {
-		if ( isset( $data['amount_total'] ) && is_numeric( $data['amount_total'] )
+		if ( ! empty( self::row_meta( $row )['pass_fees'] ) ) {
+			$paid = isset( $data['amount_total'] ) && is_numeric( $data['amount_total'] ) ? (int) $data['amount_total'] : 0;
+			if ( $paid < (int) $row['amount_cents'] || $paid > self::most_with_fees( (int) $row['amount_cents'], (string) $row['currency'] ) || empty( $data['currency'] ) ) {
+				return false;
+			}
+		} elseif ( isset( $data['amount_total'] ) && is_numeric( $data['amount_total'] )
 			&& (int) $data['amount_total'] !== (int) $row['amount_cents'] ) {
 			return false;
 		}
@@ -156,6 +288,18 @@ class Handypay_Webhook {
 			return false;
 		}
 		return true;
+	}
+
+	/** What this site stored about a payment when it was started. */
+	private static function row_meta( array $row ) {
+		$meta = json_decode( (string) ( $row['metadata'] ?? '' ), true );
+		return is_array( $meta ) ? $meta : array();
+	}
+
+	/** The most a customer can have been charged for a price when they also pay the fee, in cents. */
+	private static function most_with_fees( $cents, $currency ) {
+		$fixed = self::FIXED_FEE_LIMIT[ strtoupper( $currency ) ] ?? max( self::FIXED_FEE_LIMIT );
+		return (int) ceil( ( $cents + $fixed ) / ( 1 - self::FEE_RATE_LIMIT ) );
 	}
 
 	/**
@@ -209,11 +353,6 @@ class Handypay_Webhook {
 			case 'checkout.session.async_payment_failed':
 			case 'payment_intent.payment_failed':
 				return 'failed';
-			case 'charge.refunded':
-			case 'payment_intent.refunded':
-				return 'refunded';
-			case 'charge.dispute.created':
-				return 'disputed';
 			default:
 				return null;
 		}

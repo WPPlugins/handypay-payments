@@ -44,23 +44,24 @@ final class Handypay_Plugin {
 		new Handypay_Dashboard();      // top-level "HandyPay" menu (priority 5 in admin_menu)
 		new Handypay_Settings();       // Settings submenu
 		new Handypay_Admin_Payments(); // Payments submenu
+		new Handypay_Admin_Customers();
+		new Handypay_Admin_Subscribers();
 		new Handypay_Admin_Reports();  // Reports submenu (range analytics + CSV)
 		new Handypay_Admin_Disputes(); // Disputes + evidence submission (hidden submenu)
 		new Handypay_Admin_Links();    // Payment Buttons submenu
-		new Handypay_Admin_Plan();     // Plan & Branding submenu
-		new Handypay_Admin_Fonts();    // Fonts submenu
+		new Handypay_Admin_Plan();     // Plan submenu
+		new Handypay_Admin_Fonts();    // Fonts tab in Settings, upload and delete
 		new Handypay_Setup_Wizard();   // first-run wizard (hidden page)
 		new Handypay_Link_Page();      // /handypay/pay/<slug> public route
 		new Handypay_Shortcode();
 		new Handypay_Blocks();         // Gutenberg block + Elementor/Bricks button widgets
-		new Handypay_App_Shell();      // Full-screen admin sidebar + canvas (shadcn look)
+		new Handypay_App_Shell();      // Frame around the HandyPay screens
 		new Handypay_Addons();         // "Add-ons" cross-promo for the plugin family
 		new Handypay_Feedback();       // Feedback submenu (emails HandyPay support)
 		new Handypay_Webhook();
 
 		// Frontend asset registration is centralised here.
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'register_frontend_assets' ) );
-		add_action( 'admin_enqueue_scripts', array( $this, 'register_admin_assets' ) );
 
 		// Convenience link on the Plugins screen.
 		add_filter( 'plugin_action_links_' . HANDYPAY_PLUGIN_BASENAME, array( $this, 'plugin_action_links' ) );
@@ -124,52 +125,6 @@ final class Handypay_Plugin {
 		);
 	}
 
-	public function register_admin_assets( $hook ) {
-		// Only load on our admin pages. HandyPay (Payments) screen hooks contain
-		// "handypay" (the menu slug); Bookings screens use "hpb" and are excluded.
-		if ( strpos( (string) $hook, 'handypay' ) === false || strpos( (string) $hook, 'hpb' ) !== false ) {
-			return;
-		}
-
-		// The iris color picker (jQuery + CSS) is only used by the Settings
-		// appearance form — keep every other screen lean. (The WP media library
-		// is no longer needed at all: the logo picker lives in the Pro add-on.)
-		$needs_picker = ( 'handypay_page_handypay-settings' === $hook );
-		if ( $needs_picker ) {
-			wp_enqueue_style( 'wp-color-picker' );
-		}
-
-		// Fonts (registered in register_frontend_assets, enqueued here for admin).
-		wp_enqueue_style(
-			'handypay-fonts',
-			HANDYPAY_PLUGIN_URL . 'assets/css/handypay-fonts.css',
-			array(),
-			HANDYPAY_VERSION
-		);
-
-		// Load the frontend stylesheet so the live preview matches production.
-		wp_enqueue_style(
-			'handypay',
-			HANDYPAY_PLUGIN_URL . 'assets/css/handypay.css',
-			array( 'handypay-fonts' ),
-			HANDYPAY_VERSION
-		);
-
-		wp_enqueue_style(
-			'handypay-admin',
-			HANDYPAY_PLUGIN_URL . 'assets/css/handypay-admin.css',
-			array( 'handypay', 'handypay-fonts' ),
-			HANDYPAY_VERSION
-		);
-		wp_enqueue_script(
-			'handypay-admin',
-			HANDYPAY_PLUGIN_URL . 'assets/js/handypay-admin.js',
-			$needs_picker ? array( 'wp-color-picker', 'jquery' ) : array(),
-			HANDYPAY_VERSION,
-			true
-		);
-	}
-
 	/**
 	 * Runs once each time the stored version differs from the code version.
 	 * Keep migrations idempotent and conservative.
@@ -219,6 +174,12 @@ final class Handypay_Plugin {
 			Handypay_Settings::fix_default_currency();
 		}
 
+		if ( ! Handypay_Db::is_current() ) {
+			// The database did not take the new columns. Everything else is done;
+			// the lock stays, so the tables are tried again in five minutes.
+			update_option( 'handypay_version', '1.2.1' );
+			return;
+		}
 		update_option( 'handypay_version', HANDYPAY_VERSION );
 		Handypay_Db::unlock( 'upgrade' );
 	}

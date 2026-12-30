@@ -106,7 +106,7 @@ class Handypay_Blocks {
 		$fonts = array( array( 'value' => '', 'label' => __( 'Default (theme/settings)', 'handypay-payments') ) );
 		if ( class_exists( 'Handypay_Fonts' ) ) {
 			foreach ( Handypay_Fonts::all_choices() as $f ) {
-				$fonts[] = array( 'value' => $f['id'], 'label' => $f['label'] . ' — ' . $f['group'] );
+				$fonts[] = array( 'value' => $f['id'], 'label' => $f['label'] . ' (' . $f['group'] . ')' );
 			}
 		}
 		wp_localize_script(

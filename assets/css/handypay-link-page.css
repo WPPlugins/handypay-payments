@@ -1,133 +1,122 @@
-/* HandyPay — public payment link landing page */
+/* HandyPay: the public page of a payment button. Calm and centred, like the
+   merchant portal's payment page, with the merchant's own button colours.
+   HandyPay Pro sets the --hp-brand-* colours. */
 
-html, body { margin: 0; padding: 0; height: 100%; }
+@font-face {
+	font-family: "Plus Jakarta Sans";
+	src: url("../fonts/plus-jakarta-sans-latin.woff2") format("woff2");
+	font-weight: 200 800;
+	font-style: normal;
+	font-display: swap;
+}
+
+[hidden] { display: none !important; }
+
+html, body { margin: 0; padding: 0; }
 
 body.handypay-link-page {
-	font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-	background:
-		radial-gradient(ellipse at top left,  rgba(17, 172, 53, 0.06), transparent 50%),
-		radial-gradient(ellipse at bottom right, rgba(99, 102, 241, 0.05), transparent 50%),
-		var(--hp-brand-bg, #f8fafc);
-	color: var(--hp-brand-accent, #0f172a);
-	min-height: 100%;
+	box-sizing: border-box;
+	min-height: 100vh;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	padding: 24px;
+	padding: 24px 16px;
+	background: var(--hp-brand-bg, #f7f7f5);
+	color: var(--hp-brand-accent, #101318);
+	font: 400 15px/1.5 "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 	-webkit-font-smoothing: antialiased;
-	-moz-osx-font-smoothing: grayscale;
 }
-
-/* When branded, drop the auto gradient so the merchant's bg colour reads cleanly. */
-body.handypay-link-page.is-branded { background: var(--hp-brand-bg, #f8fafc); }
 
 .handypay-link-card {
-	width: 100%;
-	max-width: 480px;
-	background: var(--hp-brand-card, #fff);
-	border: 1px solid #e2e8f0;
-	border-radius: 18px;
-	padding: 32px;
-	box-shadow: 0 10px 40px -10px rgba(15, 23, 42, 0.08);
-}
-
-.handypay-link-card__logo { display: inline-block; }
-.handypay-link-card__logo img { display: block; height: auto; }
-
-.handypay-link-card__head { margin-bottom: 24px; }
-.handypay-link-card__site {
-	font-size: 13px;
-	font-weight: 500;
-	color: #64748b;
-	text-decoration: none;
-	letter-spacing: 0.02em;
-}
-.handypay-link-card__site:hover { color: #0f172a; }
-
-.handypay-link-card__title {
-	margin: 0 0 8px;
-	font-size: 22px;
-	font-weight: 600;
-	letter-spacing: -0.01em;
-	line-height: 1.25;
-}
-
-.handypay-link-card__desc {
-	color: #475569;
-	font-size: 15px;
-	line-height: 1.5;
-	margin: 0 0 24px;
-}
-.handypay-link-card__desc p:first-child { margin-top: 0; }
-.handypay-link-card__desc p:last-child  { margin-bottom: 0; }
-
-.handypay-link-card__amount {
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	margin: 24px 0;
-	padding: 18px 22px;
-	background: #f8fafc;
-	border-radius: 12px;
-	border: 1px solid #f1f5f9;
-}
-.handypay-link-card__amount-value {
-	font-size: 36px;
-	font-weight: 700;
-	letter-spacing: -0.02em;
-	line-height: 1;
-}
-.handypay-link-card__amount-currency {
-	font-size: 14px;
-	font-weight: 600;
-	color: #64748b;
-	letter-spacing: 0.04em;
-}
-
-.handypay-link-card__form { display: flex; flex-direction: column; gap: 14px; }
-
-.handypay-link-card__email { display: flex; flex-direction: column; gap: 6px; }
-.handypay-link-card__email span { font-size: 13px; font-weight: 500; color: #475569; }
-.handypay-link-card__email input {
-	width: 100%;
-	padding: 12px 14px;
-	font-size: 15px;
-	font-family: inherit;
-	border: 1px solid #cbd5e1;
-	border-radius: 10px;
 	box-sizing: border-box;
-	background: #fff;
-	transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-.handypay-link-card__email input:focus {
-	border-color: #11ac35;
-	box-shadow: 0 0 0 3px rgba(17, 172, 53, 0.15);
-	outline: none;
-}
-
-.handypay-link-card__form .handypay-pay { display: block; }
-.handypay-link-card__form .handypay-button { width: 100%; }
-
-.handypay-link-card__foot {
-	margin-top: 22px;
-	padding-top: 18px;
-	border-top: 1px solid #f1f5f9;
-	font-size: 12px;
-	color: #94a3b8;
+	width: 100%;
+	max-width: 440px;
+	padding: 32px;
+	background: var(--hp-brand-card, #fff);
+	border: 1px solid #e5e7eb;
+	border-radius: 16px;
 	text-align: center;
 }
 
-.handypay-link-card--error { text-align: center; }
-.handypay-link-card__back {
-	display: inline-block;
-	margin-top: 12px;
-	color: #475569;
-	text-decoration: none;
-	font-size: 14px;
+.handypay-link-card__head { margin-bottom: 28px; }
+.handypay-link-card__logo { display: inline-block; }
+.handypay-link-card__logo img { display: block; height: auto; }
+.handypay-link-card__site { color: inherit; font-weight: 600; text-decoration: none; }
+.handypay-link-card__site:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.handypay-link-card__test {
+	margin: 0 0 20px;
+	padding: 8px 12px;
+	border: 1px solid #f6dfb0;
+	border-radius: 10px;
+	background: #fff8eb;
+	color: #7a4800;
+	font-size: 13px;
+	font-weight: 500;
 }
-.handypay-link-card__back:hover { color: #0f172a; }
+
+.handypay-link-card__title { margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+.handypay-link-card__desc { margin: 6px 0 0; color: #4b515c; overflow-wrap: anywhere; }
+.handypay-link-card__desc p:first-child { margin-top: 0; }
+.handypay-link-card__desc p:last-child { margin-bottom: 0; }
+
+.handypay-link-card__amount { margin: 20px 0 0; line-height: 1.2; }
+.handypay-link-card__amount-value { font-size: 36px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.handypay-link-card__amount-currency { margin-left: 4px; color: #4b515c; font-size: 14px; font-weight: 500; }
+
+.handypay-link-card__form { display: flex; flex-direction: column; gap: 18px; margin-top: 28px; }
+.handypay-link-card__field { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.handypay-link-card__field label { font-size: 14px; font-weight: 500; }
+.handypay-link-card__field small { color: #4b515c; font-size: 13px; }
+.handypay-link-card__field input {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 46px;
+	padding: 10px 14px;
+	border: 1px solid #d3d7dd;
+	border-radius: 10px;
+	background: #fff;
+	color: #101318;
+	font: inherit;
+	font-size: 16px;
+}
+.handypay-link-card__field input:focus { outline: 2px solid #0b8e2a; outline-offset: 1px; }
+.handypay-link-card__field input[aria-invalid="true"] { border-color: #c42626; }
+
+.handypay-link-card__money { position: relative; display: flex; align-items: center; gap: 8px; }
+.handypay-link-card__money span { color: #4b515c; font-weight: 500; }
+.handypay-link-card__money input { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.handypay-link-card__quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.handypay-link-card__quick button {
+	min-height: 44px;
+	padding: 0 8px;
+	border: 1px solid #d3d7dd;
+	border-radius: 10px;
+	background: #fff;
+	color: #101318;
+	font: inherit;
+	font-size: 14px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+.handypay-link-card__quick button:hover { background: #f3f4f6; }
+.handypay-link-card__quick button[aria-pressed="true"] { border-color: #101318; box-shadow: inset 0 0 0 1px #101318; }
+.handypay-link-card__quick button:focus-visible { outline: 2px solid #0b8e2a; outline-offset: 2px; }
+
+.handypay-link-card__form .handypay-pay { display: block; font-family: inherit; }
+.handypay-link-card__form .handypay-button { width: 100%; min-height: 48px; font-family: inherit; }
+.handypay-link-card__form .handypay-message { min-height: 0; font-size: 14px; }
+.handypay-link-card__form .handypay-message:empty { margin: 0; }
+
+.handypay-link-card__foot { margin-top: 20px; color: #4b515c; font-size: 13px; }
+.handypay-link-card__foot p { margin: 4px 0 0; }
+
+.handypay-link-card__back { display: inline-block; margin-top: 16px; color: inherit; font-weight: 500; text-underline-offset: 3px; }
 
 @media (max-width: 480px) {
-	.handypay-link-card { padding: 24px; border-radius: 14px; }
-	.handypay-link-card__amount-value { font-size: 30px; }
+	.handypay-link-card { padding: 24px 20px; }
+	.handypay-link-card__amount-value { font-size: 32px; }
+	.handypay-link-card__quick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

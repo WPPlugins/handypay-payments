@@ -3,7 +3,7 @@
  * Plugin Name:       HandyPay Payments
  * Plugin URI:        https://handypay.me
  * Description:       Accept card payments on your WordPress site and get paid to a local bank account — built for the Caribbean: Jamaica, Trinidad &amp; Tobago, St. Lucia, Antigua, Guyana and the Bahamas (plus major markets). Add pay buttons, payment links and a branded checkout via [handypay_pay] or the Gutenberg / Elementor / Bricks widgets.
- * Version:           1.2.1
+ * Version:           1.3.0
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            HandyPay
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // ── Constants ───────────────────────────────────────────────────────────────
 
-define( 'HANDYPAY_VERSION', '1.2.1' );
+define( 'HANDYPAY_VERSION', '1.3.0' );
 define( 'HANDYPAY_PLUGIN_FILE', __FILE__ );
 define( 'HANDYPAY_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'HANDYPAY_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

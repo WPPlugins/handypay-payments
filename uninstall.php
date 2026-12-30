@@ -29,9 +29,7 @@ function handypay_uninstall_site() {
 	delete_option( 'handypay_currency_review' );
 	delete_option( 'handypay_first_currency' );
 	delete_option( 'handypay_admin_notices' );
-	delete_option( 'handypay_lock_upgrade' );
-	delete_option( 'handypay_lock_webhook_live' );
-	delete_option( 'handypay_lock_webhook_test' );
+	delete_option( 'handypay_setup_look' );
 	// handypay_branding belongs to the HandyPay Pro add-on, which removes it itself.
 	delete_option( 'handypay_plan_dev_override' ); // legacy (pre-release dev toggle)
 	delete_option( 'handypay_account_suspended' ); // cached banned-merchant flag
@@ -50,8 +48,12 @@ function handypay_uninstall_site() {
 	$wpdb->query(
 		"DELETE FROM {$wpdb->options}
 		 WHERE option_name LIKE '\\_transient\\_handypay\\_%'
-		    OR option_name LIKE '\\_transient\\_timeout\\_handypay\\_%'"
+		    OR option_name LIKE '\\_transient\\_timeout\\_handypay\\_%'
+		    OR option_name LIKE 'handypay\\_lock\\_%'"
 	);
+
+	// When each person last looked at Payments, kept per site.
+	delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . 'handypay_payments_seen', '', true );
 
 	// Drop our custom tables. The table names are derived from $wpdb->prefix (never
 	// user input). esc_sql() is applied to satisfy the static analyser even though

@@ -52,20 +52,20 @@ class Handypay_Shortcode {
 			self::SHORTCODE
 		);
 
-		// If link="slug" is set, hydrate amount/currency/etc from the stored link.
-		// Reusable links: still go via the stored slug (server already validates each session).
-		// One-time links: clicking the embedded button on multiple pages still works for
-		// rate-limited reuse; the server-side `Handypay_Links_Db::is_payable` gate enforces single use.
+		// link="slug" shows a saved button: its price, currency and look. The AJAX
+		// handler reads the saved button again before every payment, so its price and
+		// how often it can be paid also hold for a copy of this page kept in a cache.
+		$link_row = null;
 		if ( '' !== $atts['link'] ) {
 			$link_row = Handypay_Links_Db::find_by_slug( sanitize_title( $atts['link'] ) );
 			if ( ! $link_row ) {
 				if ( current_user_can( 'edit_posts' ) ) {
-					return '<div class="handypay-error">' . esc_html( sprintf( /* translators: %s slug */ __( 'HandyPay: payment link "%s" not found.', 'handypay-payments'), $atts['link'] ) ) . '</div>';
+					return '<div class="handypay-error">' . esc_html( sprintf( /* translators: %s slug */ __( 'HandyPay: payment button "%s" not found.', 'handypay-payments'), $atts['link'] ) ) . '</div>';
 				}
 				return '';
 			}
 			if ( ! Handypay_Links_Db::is_payable( $link_row ) ) {
-				return '<div class="handypay-error">' . esc_html__( 'This payment link is no longer available.', 'handypay-payments') . '</div>';
+				return '<div class="handypay-error">' . esc_html__( 'This payment is not available right now.', 'handypay-payments') . '</div>';
 			}
 			// Hydrate fields the shortcode would otherwise need.
 			$atts['amount']      = number_format( ( (int) $link_row['amount_cents'] ) / 100, 2, '.', '' );
@@ -81,13 +81,15 @@ class Handypay_Shortcode {
 			}
 		}
 
+		// Where the customer chooses the amount, the button opens its payment page.
+		$to_page = $link_row && ! empty( $link_row['custom_amount'] );
 		$unnamed = '' === trim( (string) $atts['currency'] );
 		if ( $unnamed ) {
 			$atts['currency'] = Handypay_Settings::default_currency();
 		}
 
 		$amount_cents = self::to_cents( $atts['amount'], $atts['currency'] );
-		if ( $amount_cents <= 0 ) {
+		if ( $amount_cents <= 0 && ! $to_page ) {
 			if ( current_user_can( 'edit_posts' ) ) {
 				return '<div class="handypay-error">' . esc_html__( 'HandyPay: invalid or missing amount.', 'handypay-payments') . '</div>';
 			}
@@ -106,8 +108,8 @@ class Handypay_Shortcode {
 			'description'    => sanitize_text_field( $atts['description'] ),
 			'quantity'       => max( 1, (int) $atts['quantity'] ),
 			'customer_email' => sanitize_email( $atts['customer_email'] ),
-		);
-		$token = self::sign_payload( $payload );
+		) + ( $link_row ? array( 'link_id' => (int) $link_row['id'] ) : array() );
+		$token = $to_page ? '' : self::sign_payload( $payload );
 
 		$button_text = $atts['button_text'] !== ''
 			? $atts['button_text']
@@ -196,6 +198,9 @@ class Handypay_Shortcode {
 		ob_start();
 		?>
 		<div class="handypay-pay" data-handypay style="<?php echo esc_attr( $style ); ?>">
+			<?php if ( $to_page ) : ?>
+			<a class="<?php echo esc_attr( $classes ); ?>" style="color:var(--handypay-text,#fff);text-decoration:none" href="<?php echo esc_url( Handypay_Admin_Links::public_url( $link_row['slug'] ) ); ?>"><span class="handypay-button__label"><?php echo esc_html( $button_text ); ?></span></a>
+			<?php else : ?>
 			<button
 				type="button"
 				class="<?php echo esc_attr( $classes ); ?>"
@@ -206,6 +211,7 @@ class Handypay_Shortcode {
 				<span class="handypay-button__label"><?php echo esc_html( $button_text ); ?></span>
 				<span class="handypay-button__spinner" aria-hidden="true"></span>
 			</button>
+			<?php endif; ?>
 			<div class="handypay-message" role="alert" aria-live="polite"></div>
 		</div>
 		<?php
@@ -227,24 +233,35 @@ class Handypay_Shortcode {
 			wp_send_json_error( array( 'message' => __( 'Invalid request.', 'handypay-payments') ), 400 );
 		}
 
+		// A saved button may have been changed, switched off or used up since this
+		// page was made.
+		$link = empty( $payload['link_id'] ) ? null : Handypay_Links_Db::find( (int) $payload['link_id'] );
+		if ( ! empty( $payload['link_id'] ) ) {
+			if ( ! $link || ! Handypay_Links_Db::is_payable( $link ) ) {
+				wp_send_json_error( array( 'message' => __( 'This payment is not available right now.', 'handypay-payments') ), 410 );
+			}
+			if ( ! empty( $link['custom_amount'] ) ) {
+				wp_send_json_success( array( 'checkout_url' => Handypay_Admin_Links::public_url( $link['slug'] ) ) );
+			}
+			$payload['amount_cents'] = (int) $link['amount_cents'];
+			$payload['currency']     = $link['currency'];
+		}
+		$fees = $link && ! empty( $link['pass_fees'] );
+
 		$client = new Handypay_Api_Client();
 		if ( ! $client->is_configured() ) {
-			wp_send_json_error( array( 'message' => __( 'HandyPay is not configured. Add an API key in HandyPay → Settings.', 'handypay-payments') ), 500 );
+			wp_send_json_error( array( 'message' => current_user_can( 'manage_options' ) ? __( 'HandyPay is not configured. Add an API key in HandyPay → Settings.', 'handypay-payments' ) : __( 'Payments are temporarily unavailable.', 'handypay-payments' ) ), 500 );
 		}
 
-		$success_url = self::resolve_redirect_url( 'success_page_id' ) . ( strpos( self::resolve_redirect_url( 'success_page_id' ), '?' ) === false ? '?' : '&' ) . 'handypay_session={CHECKOUT_SESSION_ID}';
-		$cancel_url  = self::resolve_redirect_url( 'cancel_page_id' );
-
 		$resp = $client->create_payment_session(
-			array(
-				'amount_cents'   => $payload['amount_cents'],
-				'currency'       => $payload['currency'],
-				'name'           => $payload['description'] !== '' ? $payload['description'] : __( 'Payment', 'handypay-payments'),
-				'quantity'       => $payload['quantity'],
-				'customer_email' => $payload['customer_email'] ?: null,
-				'success_url'    => $success_url,
-				'cancel_url'     => $cancel_url,
-				'metadata'       => array(
+			Handypay_Link_Page::return_urls() + array(
+				'amount_cents'          => $payload['amount_cents'],
+				'currency'              => $payload['currency'],
+				'name'                  => $payload['description'] !== '' ? $payload['description'] : __( 'Payment', 'handypay-payments'),
+				'quantity'              => $payload['quantity'],
+				'customer_email'        => $payload['customer_email'] ?: null,
+				'pass_fees_to_customer' => $fees,
+				'metadata'              => array(
 					'source'         => 'wp-handypay',
 					'order_type'     => 'pay_button',
 					'wp_home'        => home_url( '/' ),
@@ -252,20 +269,12 @@ class Handypay_Shortcode {
 					'plugin'         => 'handypay-payments',
 					'plugin_version' => HANDYPAY_VERSION,
 					'customer_email' => $payload['customer_email'] ?: '',
-				),
+				) + ( $link ? array( 'wp_link_slug' => $link['slug'], 'wp_link_id' => (string) $link['id'] ) : array() ),
 			)
 		);
 
 		if ( is_wp_error( $resp ) ) {
-			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-				error_log( '[HandyPay] create_payment_session failed: ' . $resp->get_error_message() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-			}
-			// Suspended merchant: show the customer a clean, neutral message
-			// instead of the internal support copy, and fail without a redirect.
-			if ( 'handypay_suspended' === $resp->get_error_code() ) {
-				wp_send_json_error( array( 'message' => __( 'Payments are temporarily unavailable.', 'handypay-payments') ), 403 );
-			}
-			wp_send_json_error( array( 'message' => $resp->get_error_message() ), 502 );
+			Handypay_Link_Page::refuse( $resp, 'create_payment_session' );
 		}
 
 		$session_id   = (string) ( $resp['id'] ?? '' );
@@ -284,12 +293,14 @@ class Handypay_Shortcode {
 		Handypay_Db::insert_pending(
 			array(
 				'session_id'     => $session_id,
+				'link_id'        => $link ? (int) $link['id'] : null,
 				// The whole charge, so the confirmation (and a refund) matches this row.
 				'amount_cents'   => $payload['amount_cents'] * $payload['quantity'],
 				'currency'       => $payload['currency'],
 				'description'    => $payload['description'],
 				'customer_email' => $payload['customer_email'],
-				'metadata'       => array( 'quantity' => $payload['quantity'] ),
+				// pass_fees tells the confirmation to expect the price plus HandyPay's fee.
+				'metadata'       => array( 'quantity' => $payload['quantity'] ) + ( $link ? array( 'link_slug' => $link['slug'] ) : array() ) + ( $fees ? array( 'pass_fees' => 1 ) : array() ),
 			)
 		);
 
@@ -316,17 +327,6 @@ class Handypay_Shortcode {
 		// Most currencies are 2-decimal. Zero-decimal currencies (JPY, KRW etc) are
 		// rare on HandyPay v1 so we keep this simple — extend here if needed.
 		return (int) round( ( (float) $normalized ) * 100 );
-	}
-
-	private static function resolve_redirect_url( $option_key ) {
-		$page_id = (int) Handypay_Settings::get( $option_key, 0 );
-		if ( $page_id > 0 ) {
-			$url = get_permalink( $page_id );
-			if ( $url ) {
-				return $url;
-			}
-		}
-		return home_url( '/' );
 	}
 
 	/** Server-signed payload TTL. Long enough to survive page caches, short

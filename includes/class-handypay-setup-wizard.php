@@ -1,10 +1,9 @@
 <?php
 /**
- * First-run setup wizard.
+ * First-run setup: connect, choose the look of the button, create a button.
  *
- * On activation we set a one-time redirect flag; the merchant lands on a clean
- * welcome screen with a getting-started checklist (connect → style → embed).
- * The connect step returns to the wizard so the checklist updates in place.
+ * On activation we set a one-time redirect flag; the merchant lands here. Every
+ * step comes back to this page, which always opens the first one not done yet.
  *
  * @package Handypay
  */
@@ -15,13 +14,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Handypay_Setup_Wizard {
 
-	const MENU_SLUG       = 'handypay-setup';
-	const REDIRECT_FLAG   = 'handypay_do_setup_redirect';
-	const DISMISSED_OPTION = 'handypay_setup_dismissed';
+	const MENU_SLUG     = 'handypay-setup';
+	const REDIRECT_FLAG = 'handypay_do_setup_redirect';
+
+	/** 1 once the merchant has settled on a button look here, the standard one included. */
+	const LOOK_OPTION = 'handypay_setup_look';
+
+	/** The settings asked for in step 2. */
+	const LOOK_FIELDS = array( 'button_text', 'button_bg', 'button_text_color' );
 
 	public function __construct() {
 		add_action( 'admin_menu', array( $this, 'register_page' ) );
 		add_action( 'admin_init', array( $this, 'maybe_redirect' ) );
+		add_action( 'admin_post_handypay_setup_look', array( $this, 'handle_look' ) );
 	}
 
 	/** Called from the activation hook. */
@@ -69,124 +74,119 @@ class Handypay_Setup_Wizard {
 		exit;
 	}
 
+	/** admin-post.php handler for "Save and continue" in step 2. */
+	public function handle_look() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( -1 );
+		}
+		check_admin_referer( 'handypay_setup_look' );
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Handypay_Settings::sanitize() runs on every save of this option.
+		$input = isset( $_POST[ Handypay_Settings::OPTION_NAME ] ) ? (array) wp_unslash( $_POST[ Handypay_Settings::OPTION_NAME ] ) : array();
+		$input = array_intersect_key( $input, array_flip( self::LOOK_FIELDS ) );
+		$new   = Handypay_Settings::sanitize_color( $input['button_bg'] ?? '' );
+		if ( '' !== $new && strtolower( $new ) !== strtolower( (string) Handypay_Settings::get( 'button_bg' ) ) ) {
+			// Pointing at the button darkens it a little, whatever its colour. #abc is short for #aabbcc.
+			$hex = preg_replace( '/^#(.)(.)(.)$/', '#$1$1$2$2$3$3', $new );
+			$input['button_hover_bg'] = '#' !== $hex[0] ? $new : vsprintf( '#%02x%02x%02x', array_map( function ( $part ) { return (int) round( hexdec( $part ) * 0.82 ); }, str_split( substr( $hex, 1 ), 2 ) ) );
+		}
+		$input['_fields'] = implode( ',', array_keys( $input ) );
+		update_option( Handypay_Settings::OPTION_NAME, $input );
+		update_option( self::LOOK_OPTION, 1, false );
+		wp_safe_redirect( admin_url( 'admin.php?page=' . self::MENU_SLUG ) );
+		exit;
+	}
+
+	/** The look was chosen here, or changed in Settings. */
+	private static function has_look() {
+		if ( get_option( self::LOOK_OPTION ) ) {
+			return true;
+		}
+		$defaults = Handypay_Settings::defaults();
+		foreach ( self::LOOK_FIELDS as $key ) {
+			if ( (string) Handypay_Settings::get( $key, $defaults[ $key ] ) !== (string) $defaults[ $key ] ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Handypay_UI and the field helpers of Handypay_Settings return escaped markup; everything else is escaped where it is printed.
+
 	public function render() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-
-		$connected = Handypay_Settings::is_configured();
-		$has_button = ( class_exists( 'Handypay_Links_Db' ) && Handypay_Links_Db::count_all() > 0 );
-
-		// Connect URL returns to THIS wizard so the checklist updates in place.
-		$urls        = Handypay_Settings::portal_urls();
-		$state       = Handypay_Settings::issue_connect_state();
-		$return_url  = admin_url( 'admin.php?page=' . self::MENU_SLUG );
-		$connect_url = add_query_arg(
+		$test     = Handypay_Settings::is_test_mode();
+		$overview = admin_url( 'admin.php?page=' . Handypay_Dashboard::MENU_SLUG );
+		$steps    = array(
 			array(
-				'return_url' => rawurlencode( $return_url ),
-				'state'      => $state,
-				'site_name'  => rawurlencode( get_bloginfo( 'name' ) ),
-				'site_url'   => rawurlencode( home_url( '/' ) ),
+				'done'  => '' !== (string) Handypay_Settings::active_api_key(),
+				'title' => __( 'Connect your HandyPay account', 'handypay-payments' ),
+				'text'  => __( 'You approve this site in the HandyPay portal and come straight back here. HandyPay creates the key and sets up payment confirmations for you.', 'handypay-payments' ),
+				'body'  => array( $this, 'connect_step' ),
+				'after' => $test ? __( 'Connected in test mode: only test cards work until you go live.', 'handypay-payments' ) : __( 'Connected.', 'handypay-payments' ),
+				'link'  => Handypay_Settings::tab_url(),
 			),
-			$urls['connect']
+			array(
+				'done'  => self::has_look(),
+				'title' => __( 'Choose how your button looks', 'handypay-payments' ),
+				'text'  => __( 'This is the button your customers press to pay.', 'handypay-payments' ),
+				'body'  => array( $this, 'look_step' ),
+				'after' => __( 'Saved. Font and size are in Settings too.', 'handypay-payments' ),
+				'link'  => Handypay_Settings::tab_url( 'button' ),
+			),
+			array(
+				'done'  => Handypay_Links_Db::count_all() > 0,
+				'title' => __( 'Create your first payment button', 'handypay-payments' ),
+				'text'  => __( 'Give it a name and a price. You get a payment page to share, and a button for any page of your site.', 'handypay-payments' ),
+				'body'  => array( $this, 'button_step' ),
+				'after' => __( 'Your first button is ready.', 'handypay-payments' ),
+				'link'  => admin_url( 'admin.php?page=' . Handypay_Admin_Links::MENU_SLUG ),
+			),
 		);
+		$done = array_column( $steps, 'done' );
+		$open = array_search( false, $done, true );
 
-		$dashboard_url = admin_url( 'admin.php?page=' . Handypay_Dashboard::MENU_SLUG );
-		$settings_url  = admin_url( 'admin.php?page=' . Handypay_Settings::MENU_SLUG );
-		$buttons_url   = admin_url( 'admin.php?page=' . Handypay_Admin_Links::MENU_SLUG . '&action=new' );
-		// Progress: the first incomplete step is "current".
-		$current_step = $connected ? ( $has_button ? 3 : 2 ) : 1;
-		$all_done     = $connected && $has_button;
-		?>
-		<div class="hp-wizard">
-			<div class="hp-wizard__top">
-				<span class="hp-wizard__brand">
-					<img class="hp-wizard__logo" src="<?php echo esc_url( HANDYPAY_PLUGIN_URL . 'assets/img/logo-mark.svg' ); ?>" alt="" width="26" height="26" />
-					<span class="hp-wizard__mark">HandyPay</span>
-				</span>
-				<a class="hp-wizard__skip" href="<?php echo esc_url( $dashboard_url ); ?>"><?php esc_html_e( 'Skip setup', 'handypay-payments'); ?></a>
-			</div>
-
-			<div class="hp-wizard__body">
-				<?php settings_errors( Handypay_Settings::OPTION_NAME ); ?>
-				<header class="hp-wizard__head">
-					<h1 class="hp-wizard__title"><?php esc_html_e( 'Welcome to HandyPay', 'handypay-payments'); ?></h1>
-					<p class="hp-wizard__lede"><?php esc_html_e( 'Three quick steps to start accepting payments on your site.', 'handypay-payments'); ?></p>
-
-					<div class="hp-wizard__progress" role="img" aria-label="<?php echo esc_attr( sprintf( /* translators: %d = step number */ __( 'Step %d of 3', 'handypay-payments'), $current_step ) ); ?>">
-						<span class="hp-wizard__seg <?php echo $current_step >= 1 ? 'is-on' : ''; ?>"></span>
-						<span class="hp-wizard__seg <?php echo $current_step >= 2 ? 'is-on' : ''; ?>"></span>
-						<span class="hp-wizard__seg <?php echo $current_step >= 3 ? 'is-on' : ''; ?>"></span>
-					</div>
-					<p class="hp-wizard__progress-label">
-						<?php
-						printf(
-							/* translators: %d = step number */
-							esc_html__( 'Step %d of 3', 'handypay-payments'),
-							(int) $current_step
-						);
-						?>
-					</p>
-				</header>
-
-				<ol class="hp-wizard__steps">
-					<!-- Step 1: connect -->
-					<li class="hp-wstep <?php echo esc_attr( $connected ? 'is-done' : 'is-active' ); ?>">
-						<span class="hp-wstep__check" aria-hidden="true"><?php echo esc_html( $connected ? '✓' : '1' ); ?></span>
-						<div class="hp-wstep__body">
-							<strong><?php esc_html_e( 'Connect your HandyPay account', 'handypay-payments'); ?></strong>
-							<p><?php esc_html_e( 'One click — we create the API key and register the webhook for you.', 'handypay-payments'); ?></p>
-							<?php if ( ! $connected ) : ?>
-								<div class="hp-wstep__cta">
-									<a class="hp-btn hp-btn--primary" href="<?php echo esc_url( $connect_url ); ?>"><?php esc_html_e( 'Connect HandyPay', 'handypay-payments'); ?> <span aria-hidden="true">→</span></a>
-									<a class="hp-link" href="<?php echo esc_url( $settings_url ); ?>"><?php esc_html_e( 'or paste a key manually', 'handypay-payments'); ?></a>
-								</div>
-								<p class="hp-wstep__signup">
-									<?php esc_html_e( 'New to HandyPay?', 'handypay-payments'); ?>
-									<a href="<?php echo esc_url( $urls['signup'] ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Create a free account', 'handypay-payments'); ?> ↗</a>
-								</p>
-							<?php else : ?>
-								<span class="hp-wstep__ok"><?php esc_html_e( 'Connected', 'handypay-payments'); ?></span>
-							<?php endif; ?>
-						</div>
-					</li>
-
-					<!-- Step 2: style -->
-					<li class="hp-wstep <?php echo esc_attr( $connected && ! $has_button ? 'is-active' : 'is-pending' ); ?>">
-						<span class="hp-wstep__check" aria-hidden="true">2</span>
-						<div class="hp-wstep__body">
-							<strong><?php esc_html_e( 'Make the button yours', 'handypay-payments'); ?></strong>
-							<p><?php esc_html_e( 'Pick your colors, font, and size. Defaults to HandyPay green.', 'handypay-payments'); ?></p>
-							<?php if ( $connected ) : ?>
-								<div class="hp-wstep__cta">
-									<a class="hp-btn hp-btn--primary" href="<?php echo esc_url( $settings_url ); ?>#hp-appearance"><?php esc_html_e( 'Customize appearance', 'handypay-payments'); ?> <span aria-hidden="true">→</span></a>
-								</div>
-							<?php else : ?>
-								<a class="hp-link" href="<?php echo esc_url( $settings_url ); ?>#hp-appearance"><?php esc_html_e( 'Customize appearance', 'handypay-payments'); ?> →</a>
-							<?php endif; ?>
-						</div>
-					</li>
-
-					<!-- Step 3: add a button -->
-					<li class="hp-wstep <?php echo esc_attr( $has_button ? 'is-done' : 'is-pending' ); ?>">
-						<span class="hp-wstep__check" aria-hidden="true"><?php echo esc_html( $has_button ? '✓' : '3' ); ?></span>
-						<div class="hp-wstep__body">
-							<strong><?php esc_html_e( 'Create your first payment button', 'handypay-payments'); ?></strong>
-							<p><?php esc_html_e( 'One button per service or product. Embed it, share a link, or both.', 'handypay-payments'); ?></p>
-							<a class="hp-link" href="<?php echo esc_url( $buttons_url ); ?>"><?php esc_html_e( 'Create a payment button', 'handypay-payments'); ?> →</a>
-						</div>
-					</li>
-				</ol>
-
-				<div class="hp-wizard__foot">
-					<?php if ( $all_done ) : ?>
-						<a class="hp-btn hp-btn--primary" href="<?php echo esc_url( $dashboard_url ); ?>"><?php esc_html_e( 'Go to dashboard', 'handypay-payments'); ?> <span aria-hidden="true">→</span></a>
-					<?php else : ?>
-						<a class="hp-wizard__later" href="<?php echo esc_url( $dashboard_url ); ?>"><?php esc_html_e( 'I\'ll do this later — take me to the dashboard', 'handypay-payments'); ?> →</a>
-					<?php endif; ?>
-				</div>
-			</div>
-		</div>
-		<?php
+		echo '<div class="wrap hpu-page hpu-setup"><header class="hpu-setup__head"><img src="' . esc_url( HANDYPAY_PLUGIN_URL . 'assets/img/logo-mark.svg' ) . '" alt="HandyPay" width="40" height="40"><h1>'
+			. ( false === $open ? esc_html__( 'You are ready to take payments', 'handypay-payments' ) : esc_html__( 'Set up HandyPay', 'handypay-payments' ) ) . '</h1><p class="hpu-muted">'
+			/* translators: 1: steps done, 2: number of steps */
+			. ( false === $open ? esc_html__( 'Put your button on a page, or send its link to a customer.', 'handypay-payments' ) : esc_html( sprintf( __( 'Three short steps. %1$d of %2$d done.', 'handypay-payments' ), count( array_filter( $done ) ), count( $steps ) ) ) ) . '</p></header>';
+		settings_errors( Handypay_Settings::OPTION_NAME );
+		echo '<ol class="hpu-card hpu-setup__steps">';
+		foreach ( $steps as $i => $step ) {
+			echo '<li class="' . ( $step['done'] ? 'is-done' : '' ) . '"' . ( $i === $open ? ' aria-current="step"' : '' ) . '><span class="hpu-steps__mark" aria-hidden="true">' . ( $step['done'] ? Handypay_UI::icon( 'check', 14 ) : (int) $i + 1 ) . '</span><div class="hpu-setup__step"><h2>' . esc_html( $step['title'] )
+				. ( $step['done'] ? '<span class="hpu-sr"> ' . esc_html__( '(done)', 'handypay-payments' ) . '</span>' : '' ) . '</h2>';
+			if ( $step['done'] ) {
+				echo '<p class="hpu-muted">' . esc_html( $step['after'] ) . ' <a class="hpu-link" href="' . esc_url( $step['link'] ) . '">' . esc_html__( 'Change', 'handypay-payments' ) . '</a></p>';
+			} elseif ( $i === $open ) {
+				echo '<p class="hpu-muted">' . esc_html( $step['text'] ) . '</p>';
+				call_user_func( $step['body'] );
+			}
+			echo '</div></li>';
+		}
+		echo '</ol><p class="hpu-setup__foot">' . Handypay_UI::button( false === $open ? __( 'Go to Overview', 'handypay-payments' ) : __( 'Do this later', 'handypay-payments' ), array( 'href' => $overview, 'variant' => false === $open ? 'primary' : 'ghost' ) ) . '</p></div>';
 	}
+
+	private function connect_step() {
+		echo '<div class="hpu-actions">' . Handypay_UI::button( __( 'Connect HandyPay', 'handypay-payments' ), array( 'href' => Handypay_Settings::connect_url( self::MENU_SLUG ), 'variant' => 'primary' ) )
+			. Handypay_UI::button( __( 'Create a free account', 'handypay-payments' ), array( 'href' => Handypay_Settings::portal_urls()['signup'], 'new_tab' => true ) )
+			. '</div><p><a class="hpu-link" href="' . esc_url( Handypay_Settings::tab_url() ) . '">' . esc_html__( 'Paste a key by hand instead', 'handypay-payments' ) . '</a></p>';
+	}
+
+	private function look_step() {
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="handypay_setup_look">';
+		wp_nonce_field( 'handypay_setup_look' );
+		echo Handypay_Settings::button_preview() . '<div class="hpu-formgrid"><div class="is-wide">' . Handypay_Settings::button_text_field() . '</div>'
+			. Handypay_Settings::color_field( 'button_bg', __( 'Button colour', 'handypay-payments' ) )
+			. Handypay_Settings::color_field( 'button_text_color', __( 'Text colour', 'handypay-payments' ) )
+			. '</div><div class="hpu-actions">' . Handypay_UI::button( __( 'Save and continue', 'handypay-payments' ), array( 'type' => 'submit', 'variant' => 'primary' ) ) . '</div></form>';
+	}
+
+	private function button_step() {
+		echo '<div class="hpu-actions">' . Handypay_UI::button( __( 'Create a payment button', 'handypay-payments' ), array( 'href' => admin_url( 'admin.php?page=' . Handypay_Admin_Links::MENU_SLUG . '&action=new' ), 'variant' => 'primary' ) ) . '</div>';
+		if ( class_exists( 'Handypay_WC_Gateway' ) ) {
+			echo '<p class="hpu-help">' . esc_html__( 'Selling with WooCommerce only? HandyPay is already a choice at your checkout, so you can leave this out.', 'handypay-payments' ) . '</p>';
+		}
+	}
+	// phpcs:enable
 }

@@ -1,12 +1,11 @@
 <?php
 /**
- * Plan / subscription state for this merchant on this WordPress site.
+ * HandyPay plans: what they cost, what they charge per payment, and the plan
+ * state other plugins may read.
  *
- * Source of truth lives in the HandyPay backend (Stripe subscription on the
- * merchant's account). This class:
- *   - Caches the latest known plan in an option for fast reads
- *   - Updates the cache when subscription webhooks arrive
- *   - Provides is_pro() / status() helpers used to gate features
+ * The API does not tell a site which plan its merchant is on, so the state kept
+ * here only knows what pro-subscription events once said. Never show it as a
+ * fact: the merchant's plan is in the HandyPay portal.
  *
  * @package Handypay
  */
@@ -82,58 +81,18 @@ class Handypay_Plan {
 		}
 	}
 
-	/**
-	 * Refresh the cached plan from GET /v1/account.
-	 *
-	 * The backend team is adding a `plan` object to the account response
-	 * ({ status: free|pro|past_due, subscription_id?, interval? }); until it
-	 * ships, the call still succeeds and we simply keep the cached state, so
-	 * this is safe to expose behind a "Refresh status" button today.
-	 *
-	 * @return array|WP_Error  The (possibly updated) plan state.
-	 */
-	public static function refresh_from_api() {
-		if ( ! class_exists( 'Handypay_Api_Client' ) ) {
-			require_once HANDYPAY_PLUGIN_DIR . 'includes/class-handypay-api-client.php';
-		}
-		$client = new Handypay_Api_Client();
-		if ( ! $client->is_configured() ) {
-			return new WP_Error( 'handypay_not_configured', __( 'Connect HandyPay first.', 'handypay-payments') );
-		}
-
-		$account = $client->get_account();
-		if ( is_wp_error( $account ) ) {
-			return $account;
-		}
-
-		if ( isset( $account['plan'] ) && is_array( $account['plan'] ) ) {
-			$status = (string) ( $account['plan']['status'] ?? '' );
-			if ( in_array( $status, array( 'free', 'pro', 'past_due' ), true ) ) {
-				self::update_state(
-					array(
-						'status'          => $status,
-						'subscription_id' => (string) ( $account['plan']['subscription_id'] ?? '' ),
-						'plan_interval'   => (string) ( $account['plan']['interval'] ?? '' ),
-					)
-				);
-			}
-		}
-
-		return self::state();
-	}
-
 	/** URL to send the merchant to in order to upgrade. */
 	public static function upgrade_url() {
 		return 'https://merchant.handypay.me/dashboard/upgrade?source=wp-plugin';
 	}
 	public static function manage_url() {
-		return 'https://merchant.handypay.me/dashboard/settings?source=wp-plugin&tab=billing';
+		return 'https://merchant.handypay.me/dashboard/settings/billing?source=wp-plugin';
 	}
 
 	// ─── Fee rates ──────────────────────────────────────────────────────────
 	// Filterable so the HandyPay team can change them in one place without a
-	// plugin redeploy. Defaults match common platform rates; update with real
-	// HandyPay rates via wp-config: define('HANDYPAY_FREE_PCT', 2.9); etc.
+	// plugin redeploy. Defaults are HandyPay's public rates; flat_cents are US
+	// cents, which HandyPay converts into the currency of the payment.
 
 	public static function free_fee_rate() {
 		return apply_filters(
@@ -155,64 +114,44 @@ class Handypay_Plan {
 		);
 	}
 
-	/** Format a rate array as a human string. */
+	/** "4.9% + US$0.40". */
 	public static function format_rate( array $rate ) {
-		return sprintf( '%s%% + %d¢', rtrim( rtrim( number_format( $rate['pct'], 2 ), '0' ), '.' ), (int) $rate['flat_cents'] );
-	}
-
-	/** Compute fees on a transaction given a rate. Returns cents. */
-	public static function fee_cents_for( $amount_cents, array $rate ) {
-		return (int) round( ( $amount_cents * $rate['pct'] ) / 100 ) + (int) $rate['flat_cents'];
+		return sprintf( '%s%% + US$%s', rtrim( rtrim( number_format( $rate['pct'], 2 ), '0' ), '.' ), number_format( $rate['flat_cents'] / 100, 2 ) );
 	}
 
 	/**
-	 * Aggregate revenue + fees over the last N days from the local payments table.
-	 * Returns: { volume_cents, count, fees_free_cents, fees_pro_cents, savings_cents, avg_fee_cents }
+	 * About how much HandyPay charges for a number of payments in one currency.
+	 * The fixed part is in US cents and its exchange rate is not known here, so
+	 * it is only added to US dollar sales.
 	 */
-	public static function usage_summary( $days = 30 ) {
-		if ( ! class_exists( 'Handypay_Db' ) ) {
-			return null;
-		}
-		global $wpdb;
-		$table = Handypay_Db::table_name();
-		$since = gmdate( 'Y-m-d H:i:s', time() - ( (int) $days * DAY_IN_SECONDS ) );
+	public static function estimate_cents( $taken_cents, $count, $currency, array $rate ) {
+		return (int) round( $taken_cents * $rate['pct'] / 100 ) + ( 'USD' === $currency ? $count * (int) $rate['flat_cents'] : 0 );
+	}
 
-		// {$table} is derived from $wpdb->prefix (not user input); the value param is prepared. Real-time usage read — caching N/A.
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT amount_cents, currency, livemode FROM {$table} WHERE status = 'paid' AND created_at >= %s",
-				$since
-			),
-			ARRAY_A
-		);
-		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-
-		$free = self::free_fee_rate();
-		$pro  = self::pro_fee_rate();
-
-		$volume     = 0;
-		$count      = 0;
-		$fees_free  = 0;
-		$fees_pro   = 0;
-		$real_usd   = true;
-		foreach ( $rows as $r ) {
-			$amt = (int) $r['amount_cents'];
-			$real_usd   = $real_usd && 'USD' === $r['currency'] && (int) $r['livemode'];
-			$volume    += $amt;
-			$count     += 1;
-			$fees_free += self::fee_cents_for( $amt, $free );
-			$fees_pro  += self::fee_cents_for( $amt, $pro );
-		}
-
+	/** The plans on sale, in US dollar cents. Same as the portal's plans page. */
+	public static function plans() {
 		return array(
-			'volume_cents'    => $volume,
-			'count'           => $count,
-			'fees_free_cents' => $fees_free,
-			'fees_pro_cents'  => $fees_pro,
-			// Compared with a price in US dollars, so only real US dollar sales count.
-			'savings_cents'   => $real_usd ? max( 0, $fees_free - $fees_pro ) : 0,
-			'avg_fee_cents'   => $count > 0 ? (int) round( $fees_free / $count ) : 0,
+			'free'  => array(
+				'name'    => __( 'Free', 'handypay-payments' ),
+				'monthly' => 0,
+				'yearly'  => 0,
+				'rate'    => self::free_fee_rate(),
+				'gives'   => array( __( 'Payment buttons, links and QR codes without a limit', 'handypay-payments' ), __( 'Customers, reports and exports', 'handypay-payments' ), __( 'Receipts by email', 'handypay-payments' ) ),
+			),
+			'brand' => array(
+				'name'    => __( 'Brand', 'handypay-payments' ),
+				'monthly' => 599,
+				'yearly'  => 5900,
+				'rate'    => self::free_fee_rate(),
+				'gives'   => array( __( 'Everything in Free', 'handypay-payments' ), __( 'Your logo, colour and name on checkout, invoices and emails', 'handypay-payments' ) ),
+			),
+			'pro'   => array(
+				'name'    => __( 'Pro', 'handypay-payments' ),
+				'monthly' => 1499,
+				'yearly'  => 14900,
+				'rate'    => self::pro_fee_rate(),
+				'gives'   => array( __( 'Everything in Brand', 'handypay-payments' ), __( 'Lower fee on every payment', 'handypay-payments' ), __( 'Advanced analytics, team members and activity history', 'handypay-payments' ), __( 'Answers from support within 24 hours', 'handypay-payments' ) ),
+			),
 		);
 	}
 }

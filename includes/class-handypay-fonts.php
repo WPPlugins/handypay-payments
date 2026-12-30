@@ -51,7 +51,7 @@ class Handypay_Fonts {
 			),
 			'inter' => array(
 				'id'         => 'inter',
-				'label'      => __( 'Inter — bundled (recommended)', 'handypay-payments'),
+				'label'      => __( 'Inter, bundled (recommended)', 'handypay-payments'),
 				'family'     => "'Inter', " . self::FALLBACK,
 				'stylesheet' => $bundled_url,
 			),
@@ -138,10 +138,9 @@ class Handypay_Fonts {
 			$g    = self::google();
 			if ( isset( $g[ $slug ] ) ) {
 				$entry = $g[ $slug ];
-				$family_param = str_replace( ' ', '+', $entry['family'] );
 				$css_url = sprintf(
 					'https://fonts.googleapis.com/css2?family=%s:wght@%s&display=swap',
-					rawurlencode( $family_param ),
+					rawurlencode( $entry['family'] ),
 					rawurlencode( $entry['weights'] )
 				);
 				return array(

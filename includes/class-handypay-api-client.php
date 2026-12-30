@@ -73,6 +73,11 @@ class Handypay_Api_Client {
 		if ( ! empty( $args['customer_email'] ) ) {
 			$body['customer_email'] = (string) $args['customer_email'];
 		}
+		// HandyPay adds its fee as a line of its own, so the customer pays more
+		// than amount_cents and the merchant receives all of it.
+		if ( ! empty( $args['pass_fees_to_customer'] ) ) {
+			$body['pass_fees_to_customer'] = true;
+		}
 
 		return $this->request( 'POST', '/v1/payment-sessions', $body );
 	}
@@ -131,17 +136,28 @@ class Handypay_Api_Client {
 
 	/**
 	 * GET /v1/subscriptions — list. Args: status (active|past_due|canceled|
-	 * trialing|unpaid|all), customer (cus_…), limit, starting_after.
+	 * trialing|unpaid|all), customer (cus_…), limit, starting_after,
+	 * page (the next_page mark of the answer before).
 	 */
 	public function list_subscriptions( array $args = array() ) {
 		$query = array();
-		foreach ( array( 'status', 'customer', 'limit', 'starting_after' ) as $key ) {
+		foreach ( array( 'status', 'customer', 'limit', 'starting_after', 'page' ) as $key ) {
 			if ( isset( $args[ $key ] ) && '' !== (string) $args[ $key ] ) {
 				$query[ $key ] = (string) $args[ $key ];
 			}
 		}
 		$path = '/v1/subscriptions' . ( $query ? '?' . http_build_query( $query ) : '' );
 		return $this->request( 'GET', $path );
+	}
+
+	/** GET /v1/customers: id, name and email, newest first. Args: limit, starting_after (cus_...). */
+	public function list_customers( array $args = array() ) {
+		return $this->request( 'GET', '/v1/customers?' . http_build_query( array_filter( $args ) ) );
+	}
+
+	/** GET /v1/subscription-products: the account's plans, newest first. Args: limit, starting_after (price_...). */
+	public function list_subscription_products( array $args = array() ) {
+		return $this->request( 'GET', '/v1/subscription-products?' . http_build_query( array_filter( $args ) ) );
 	}
 
 	/**

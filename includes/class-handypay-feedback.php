@@ -1,9 +1,9 @@
 <?php
 /**
- * Floating "Feedback" button on every HandyPay admin screen — the same widget
- * the merchant portal shows bottom-right. Opens a small panel (issue / idea /
- * other + message + email), and submits to the HandyPay support-feedback API
- * (POST {api_base}/support/feedback), which files a case and returns a case id.
+ * "Feedback" button on every HandyPay admin screen, bottom right as in the
+ * merchant portal. It opens a small panel (kind, message, email) and submits
+ * to the HandyPay support-feedback API (POST {api_base}/support/feedback),
+ * which files a case and returns a case id.
  *
  * The browser talks only to admin-ajax; this class relays the payload
  * server-side, so no CORS and nothing new is exposed publicly. The endpoint is
@@ -31,22 +31,17 @@ class Handypay_Feedback {
 		return apply_filters( 'handypay_feedback_email', 'support@tryhandypay.com' );
 	}
 
-	/** The widget lives on HandyPay screens only (not the fullscreen wizard). */
-	private static function is_widget_screen( $page ) {
-		return 0 === strpos( $page, 'handypay' ) && 'handypay-setup' !== $page;
+	/** On screens inside the HandyPay frame, but not during the setup steps. */
+	private static function is_widget_screen() {
+		return Handypay_App_Shell::is_app_screen() && Handypay_Setup_Wizard::MENU_SLUG !== Handypay_App_Shell::current_page();
 	}
 
-	private static function current_page() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- routing context only.
-		return isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
-	}
-
-	public function assets( $hook ) {
-		if ( ! self::is_widget_screen( self::current_page() ) || ! current_user_can( 'manage_options' ) ) {
+	public function assets() {
+		if ( ! self::is_widget_screen() ) {
 			return;
 		}
-		wp_enqueue_style( 'handypay-feedback', HANDYPAY_PLUGIN_URL . 'assets/css/handypay-feedback.css', array(), HANDYPAY_VERSION );
-		wp_enqueue_script( 'handypay-feedback', HANDYPAY_PLUGIN_URL . 'assets/js/handypay-feedback.js', array(), HANDYPAY_VERSION, true );
+		wp_enqueue_style( 'handypay-feedback', HANDYPAY_PLUGIN_URL . 'assets/css/handypay-feedback.css', array( 'handypay-ui' ), HANDYPAY_VERSION );
+		wp_enqueue_script( 'handypay-feedback', HANDYPAY_PLUGIN_URL . 'assets/js/handypay-feedback.js', array( 'handypay-ui' ), HANDYPAY_VERSION, true );
 		wp_localize_script(
 			'handypay-feedback',
 			'HandypayFeedback',
@@ -59,78 +54,50 @@ class Handypay_Feedback {
 				'autoOpen' => ! empty( $_GET['hp_feedback'] ) ? '1' : '', // sent to the browser as text, where '0' would count as yes
 				'mailto'   => self::support_email(),
 				'i18n'     => array(
-					'sending'     => __( 'Sending…', 'handypay-payments'),
-					'send'        => __( 'Send feedback', 'handypay-payments'),
 					'tooShort'    => __( 'Please add a little more detail (at least 10 characters).', 'handypay-payments'),
-					'rateLimited' => __( 'Too many messages in a row — please wait a minute and try again.', 'handypay-payments'),
-					'generic'     => __( 'Could not send right now. Email us instead:', 'handypay-payments'),
+					'rateLimited' => __( 'That is a lot of messages at once. Please wait a minute and try again.', 'handypay-payments' ),
+					'generic'     => __( 'Your message was not sent. Try again, or write to us:', 'handypay-payments' ),
 				),
 			)
 		);
 	}
 
-	/** The button + panel markup (hidden panel; all behavior in the enqueued JS). */
+	/** The button and its panel, a native <dialog>; handypay-ui.js opens and closes it. */
 	public function render_widget() {
-		if ( ! self::is_widget_screen( self::current_page() ) || ! current_user_can( 'manage_options' ) ) {
+		if ( ! self::is_widget_screen() ) {
 			return;
 		}
-		$user_email = wp_get_current_user()->user_email;
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Handypay_UI returns escaped markup.
 		?>
-		<div class="hpfb-root" id="hpfb-root">
-			<button type="button" class="hpfb-trigger" id="hpfb-trigger" aria-expanded="false" aria-controls="hpfb-panel">
-				<?php echo Handypay_Icons::svg( 'chat-circle-dots', 18, 'hpfb-trigger__icon' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed allowlisted SVG map. ?>
-				<span class="hpfb-trigger__label"><?php esc_html_e( 'Feedback', 'handypay-payments'); ?></span>
-			</button>
-
-			<div class="hpfb-panel" id="hpfb-panel" hidden>
-				<div class="hpfb-panel__head">
-					<div>
-						<h2 class="hpfb-panel__title"><?php esc_html_e( 'Feedback', 'handypay-payments'); ?></h2>
-						<p class="hpfb-panel__sub"><?php esc_html_e( 'Spotted a problem or have an idea? It goes straight to the HandyPay team.', 'handypay-payments'); ?></p>
-					</div>
-					<button type="button" class="hpfb-close" id="hpfb-close" aria-label="<?php esc_attr_e( 'Close', 'handypay-payments'); ?>">&times;</button>
-				</div>
-
-				<form class="hpfb-form" id="hpfb-form">
-					<label class="hpfb-label" for="hpfb-type"><?php esc_html_e( 'Type', 'handypay-payments'); ?></label>
-					<select id="hpfb-type" class="hpfb-input">
-						<option value="issue"><?php esc_html_e( 'Something is broken', 'handypay-payments'); ?></option>
-						<option value="idea"><?php esc_html_e( 'Idea or improvement', 'handypay-payments'); ?></option>
-						<option value="other"><?php esc_html_e( 'Other', 'handypay-payments'); ?></option>
-					</select>
-
-					<div class="hpfb-row">
-						<label class="hpfb-label" for="hpfb-message"><?php esc_html_e( 'Message', 'handypay-payments'); ?></label>
-						<span class="hpfb-count" id="hpfb-count" aria-hidden="true">0/4000</span>
-					</div>
-					<textarea id="hpfb-message" class="hpfb-input hpfb-textarea" rows="5" minlength="10" maxlength="4000" required placeholder="<?php esc_attr_e( 'What happened, or what would make HandyPay better for you?', 'handypay-payments'); ?>"></textarea>
-
-					<label class="hpfb-label" for="hpfb-email"><?php esc_html_e( 'Reply-to email (optional)', 'handypay-payments'); ?></label>
-					<input type="email" id="hpfb-email" class="hpfb-input" maxlength="254" value="<?php echo esc_attr( $user_email ); ?>" />
-
-					<div class="hpfb-hp" aria-hidden="true">
-						<label for="hpfb-website">Website</label>
-						<input type="text" id="hpfb-website" name="website" tabindex="-1" autocomplete="off" />
-					</div>
-
-					<p class="hpfb-error" id="hpfb-error" role="alert" hidden></p>
-
-					<button type="submit" class="hpfb-submit" id="hpfb-submit"><?php esc_html_e( 'Send feedback', 'handypay-payments'); ?></button>
-				</form>
-
-				<div class="hpfb-success" id="hpfb-success" hidden>
-					<div class="hpfb-success__badge" aria-hidden="true">✓</div>
-					<h3 class="hpfb-success__title"><?php esc_html_e( 'Thanks — received!', 'handypay-payments'); ?></h3>
-					<p class="hpfb-success__body"><?php esc_html_e( 'We read everything. If we need more detail, we\'ll reply to your email.', 'handypay-payments'); ?></p>
-					<p class="hpfb-success__ref" id="hpfb-ref"></p>
-					<div class="hpfb-success__actions">
-						<button type="button" class="hpfb-again" id="hpfb-again"><?php esc_html_e( 'Send another', 'handypay-payments'); ?></button>
-						<button type="button" class="hpfb-done" id="hpfb-done"><?php esc_html_e( 'Done', 'handypay-payments'); ?></button>
-					</div>
-				</div>
-			</div>
+		<div class="hpfb hpu-noprint">
+			<?php echo Handypay_UI::button( __( 'Feedback', 'handypay-payments' ), array( 'icon' => 'message', 'id' => 'hpfb-trigger', 'data-hpu-open' => 'hpfb-panel', 'aria-haspopup' => 'dialog', 'aria-label' => __( 'Feedback', 'handypay-payments' ) ) ); ?>
 		</div>
+		<dialog class="hpu-dialog hpfb-panel" id="hpfb-panel" aria-labelledby="hpfb-title">
+			<form class="hpu-dialog__body" id="hpfb-form">
+				<div class="hpfb-head"><h2 id="hpfb-title"><?php esc_html_e( 'Feedback', 'handypay-payments' ); ?></h2><?php echo Handypay_UI::button( __( 'Close', 'handypay-payments' ), array( 'size' => 'icon', 'icon' => 'x', 'variant' => 'ghost', 'data-hpu-close' => true ) ); ?></div>
+				<p class="hpu-muted"><?php esc_html_e( 'Found a problem, or have an idea? This goes straight to the HandyPay team.', 'handypay-payments' ); ?></p>
+				<?php
+				echo Handypay_UI::field( 'hpfb-type', __( 'What is it about?', 'handypay-payments' ), Handypay_UI::select( array( 'id' => 'hpfb-type' ), array( 'issue' => __( 'Something is broken', 'handypay-payments' ), 'idea' => __( 'Idea or improvement', 'handypay-payments' ), 'other' => __( 'Something else', 'handypay-payments' ) ), 'issue' ) )
+					. Handypay_UI::field(
+						'hpfb-message',
+						__( 'Message', 'handypay-payments' ),
+						'<textarea class="hpu-input" id="hpfb-message" rows="5" minlength="10" maxlength="4000" required autofocus aria-describedby="hpfb-error hpfb-message-help"></textarea><p class="hpu-error" id="hpfb-error" role="alert" hidden></p>',
+						__( 'Tell us which screen it is about, and what you expected.', 'handypay-payments' )
+					)
+					. Handypay_UI::field( 'hpfb-email', __( 'Your email (optional)', 'handypay-payments' ), Handypay_UI::input( array( 'id' => 'hpfb-email', 'type' => 'email', 'maxlength' => 254, 'value' => wp_get_current_user()->user_email, 'aria-describedby' => 'hpfb-email-help' ) ), __( 'So that we can answer you.', 'handypay-payments' ) );
+				?>
+				<div class="hpfb-hp" aria-hidden="true"><label for="hpfb-website">Website</label><input type="text" id="hpfb-website" name="website" tabindex="-1" autocomplete="off"></div>
+				<div class="hpu-dialog__foot"><?php echo Handypay_UI::button( __( 'Cancel', 'handypay-payments' ), array( 'data-hpu-close' => true ) ) . Handypay_UI::button( __( 'Send', 'handypay-payments' ), array( 'type' => 'submit', 'variant' => 'primary', 'id' => 'hpfb-submit' ) ); ?></div>
+			</form>
+			<div class="hpu-dialog__body" id="hpfb-success" tabindex="-1" hidden>
+				<h2><?php esc_html_e( 'Thank you, we got it', 'handypay-payments' ); ?></h2>
+				<p class="hpu-muted"><?php esc_html_e( 'We read everything. If we need to know more, we write to your email address.', 'handypay-payments' ); ?></p>
+				<p class="hpu-small hpu-muted" id="hpfb-case" hidden><?php esc_html_e( 'Your reference:', 'handypay-payments' ); ?> <code class="hpu-mono" id="hpfb-ref"></code></p>
+				<div class="hpu-dialog__foot"><?php echo Handypay_UI::button( __( 'Send another', 'handypay-payments' ), array( 'id' => 'hpfb-again' ) ) . Handypay_UI::button( __( 'Done', 'handypay-payments' ), array( 'variant' => 'primary', 'data-hpu-close' => true ) ); ?></div>
+			</div>
+		</dialog>
 		<?php
+		// phpcs:enable
 	}
 
 	/** admin-ajax relay → POST {api_base}/support/feedback. */

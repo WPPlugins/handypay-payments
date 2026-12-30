@@ -31,6 +31,20 @@ class Handypay_Settings {
 	/** One-off notices waiting to be dismissed: id => 1. */
 	const NOTICES_OPTION = 'handypay_admin_notices';
 
+	/** Setting => constant in wp-config.php that overrides it. */
+	const CONSTANTS = array(
+		'api_base'       => 'HANDYPAY_API_BASE',
+		'api_key'        => 'HANDYPAY_API_KEY',
+		'test_api_key'   => 'HANDYPAY_TEST_API_KEY',
+		'webhook_secret' => 'HANDYPAY_WEBHOOK_SECRET',
+	);
+
+	/** Settings that are stored encrypted, and never printed. */
+	const SECRETS = array( 'api_key', 'test_api_key', 'webhook_secret', 'test_webhook_secret' );
+
+	/** What somebody typed that could not be saved, per user; see keep_typed(). */
+	const TYPED = 'handypay_typed_';
+
 	/** True while the plugin saves its own settings (see save()). */
 	private static $saving = false;
 
@@ -123,10 +137,7 @@ class Handypay_Settings {
 			'signup'   => 'https://merchant.handypay.me/onboarding?source=wp-plugin',
 			'login'    => 'https://merchant.handypay.me/login?source=wp-plugin',
 			'api_keys' => 'https://merchant.handypay.me/dashboard/api-keys?source=wp-plugin',
-			// No dedicated /webhooks page in the portal yet — point users at api-keys
-			// since that's the integration hub. Update once the portal grows a real
-			// webhooks management screen.
-			'webhooks' => 'https://merchant.handypay.me/dashboard/api-keys?source=wp-plugin&tab=webhooks',
+			'webhooks' => 'https://merchant.handypay.me/dashboard/webhooks?source=wp-plugin',
 			/**
 			 * One-click connect page in the merchant portal. The plugin appends
 			 * &return_url=<wp-admin-url>&state=<nonce>&site_name=&site_url= at call
@@ -201,28 +212,24 @@ class Handypay_Settings {
 	/** Get a single setting (with fallback to defaults). */
 	public static function get( $key, $fallback = null ) {
 		$all = get_option( self::OPTION_NAME, self::defaults() );
-		// Allow constant overrides from wp-config.php (preferred for prod).
-		if ( 'api_base' === $key && defined( 'HANDYPAY_API_BASE' ) ) {
-			return HANDYPAY_API_BASE;
-		}
-		if ( 'api_key' === $key && defined( 'HANDYPAY_API_KEY' ) ) {
-			return HANDYPAY_API_KEY;
-		}
-		if ( 'test_api_key' === $key && defined( 'HANDYPAY_TEST_API_KEY' ) ) {
-			return HANDYPAY_TEST_API_KEY;
-		}
-		if ( 'webhook_secret' === $key && defined( 'HANDYPAY_WEBHOOK_SECRET' ) ) {
-			return HANDYPAY_WEBHOOK_SECRET;
+		// Constants in wp-config.php win (preferred for prod).
+		if ( self::is_fixed( $key ) ) {
+			return constant( self::CONSTANTS[ $key ] );
 		}
 		$value = isset( $all[ $key ] ) ? $all[ $key ] : $fallback;
 		// Transparently decrypt secrets if encryption was applied at save-time.
-		if ( in_array( $key, array( 'api_key', 'test_api_key', 'webhook_secret', 'test_webhook_secret' ), true ) ) {
+		if ( in_array( $key, self::SECRETS, true ) ) {
 			if ( ! class_exists( 'Handypay_Crypto' ) ) {
 				require_once HANDYPAY_PLUGIN_DIR . 'includes/class-handypay-crypto.php';
 			}
 			return Handypay_Crypto::decrypt( (string) $value );
 		}
 		return $value;
+	}
+
+	/** Set in wp-config.php, so nothing on this site can change it. */
+	private static function is_fixed( $key ) {
+		return isset( self::CONSTANTS[ $key ] ) && defined( self::CONSTANTS[ $key ] );
 	}
 
 	/** Whether the whole integration runs against the merchant's test account. */
@@ -354,13 +361,23 @@ class Handypay_Settings {
 			&& ( current_user_can( 'manage_options' ) || current_user_can( 'manage_woocommerce' ) );
 	}
 
+	/** Said once after the plugin switched from test to live by itself. */
+	public static function maybe_render_went_live_notice() {
+		if ( ! self::is_test_mode() && 'live' === get_transient( 'handypay_mode_defaulted_notice' ) && current_user_can( 'manage_options' ) ) {
+			delete_transient( 'handypay_mode_defaulted_notice' );
+			echo '<div class="notice notice-success"><p><strong>HandyPay:</strong> ' . esc_html__( 'You are live. Payments now settle to your real account.', 'handypay-payments' ) . '</p></div>';
+		}
+	}
+
+	/** Offer "Go live"? Not while HandyPay cannot take real payments for this account yet. */
+	public static function can_go_live() {
+		return '' !== (string) self::get( 'api_key', '' ) && ( '' === (string) self::get( 'test_api_key', '' ) || get_option( 'handypay_onboarding_completed', 0 ) );
+	}
+
 	/** Orange strip whenever test mode is on: HandyPay screens, the main dashboard, WooCommerce orders and settings. */
 	public static function maybe_render_test_mode_banner() {
 		if ( ! self::is_test_mode() ) {
-			if ( 'live' === get_transient( 'handypay_mode_defaulted_notice' ) && current_user_can( 'manage_options' ) ) {
-				delete_transient( 'handypay_mode_defaulted_notice' );
-				echo '<div class="notice notice-success"><p><strong>HandyPay:</strong> ' . esc_html__( 'You are live. Payments now settle to your real account.', 'handypay-payments' ) . '</p></div>';
-			}
+			self::maybe_render_went_live_notice();
 			return;
 		}
 		if ( ! self::shows_test_mode_banner() ) {
@@ -375,7 +392,7 @@ class Handypay_Settings {
 			echo esc_html__( 'Test mode is on but there is no test API key, so nobody can pay on this site. Add a test key in Settings, or go live.', 'handypay-payments' );
 		}
 		if ( current_user_can( 'manage_options' ) ) {
-			if ( $has_live && ( ! $has_test || get_option( 'handypay_onboarding_completed', 0 ) ) ) {
+			if ( self::can_go_live() ) {
 				echo ' ' . esc_html__( 'Ready for real payments?', 'handypay-payments' ) . ' <a class="button button-small" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=handypay_go_live' ), 'handypay_go_live' ) ) . '">' . esc_html__( 'Go live', 'handypay-payments' ) . '</a>';
 			} elseif ( $has_live ) {
 				echo ' ' . esc_html__( 'Finish HandyPay onboarding to go live.', 'handypay-payments' );
@@ -461,7 +478,10 @@ class Handypay_Settings {
 		add_action( 'admin_menu', array( $this, 'register_menu' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_init', array( $this, 'maybe_capture_return_url' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
+		add_action( 'update_option_' . self::OPTION_NAME, array( __CLASS__, 'forget_account' ), 5, 2 );
 		add_action( 'admin_post_handypay_test_connection', array( $this, 'handle_test_connection' ) );
+		add_action( 'admin_post_handypay_disconnect', array( __CLASS__, 'handle_disconnect' ) );
 		add_action( 'admin_notices', array( $this, 'maybe_render_setup_notice' ) );
 		add_action( 'admin_notices', array( $this, 'maybe_warn_api_base_changed' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'maybe_render_suspended_notice' ) );
@@ -565,7 +585,7 @@ class Handypay_Settings {
 		echo '<div class="notice notice-error"><p><strong>HandyPay security:</strong> ';
 		printf(
 			/* translators: %s = host */
-			esc_html__( 'API base URL is pointed at %s — not an official HandyPay endpoint. If you didn\'t change this on purpose, reset it in HandyPay → Settings immediately. Your API key is being sent to that host on every transaction.', 'handypay-payments'),
+			esc_html__( 'API base URL is pointed at %s, which is not an official HandyPay address. If you did not change this on purpose, reset it now under HandyPay → Settings → Advanced. Your API key is being sent to that host on every transaction.', 'handypay-payments'),
 			'<code>' . esc_html( $host ) . '</code>'
 		);
 		echo '</p></div>';
@@ -802,6 +822,11 @@ class Handypay_Settings {
 		);
 	}
 
+	/**
+	 * No 'default' here: with one, WordPress treats settings that are still the
+	 * defaults as missing and "adds" them, without the update_option hook that
+	 * sets up payment confirmations. That is every new site's first connection.
+	 */
 	public function register_settings() {
 		register_setting(
 			self::OPTION_GROUP,
@@ -809,296 +834,8 @@ class Handypay_Settings {
 			array(
 				'type'              => 'array',
 				'sanitize_callback' => array( $this, 'sanitize' ),
-				'default'           => self::defaults(),
 			)
 		);
-
-		add_settings_section(
-			'handypay_api',
-			__( 'API connection', 'handypay-payments'),
-			function () {
-				echo '<p>' . esc_html__( 'Connect your HandyPay merchant account. Create an API key in your HandyPay merchant portal under Settings → API keys.', 'handypay-payments') . '</p>';
-			},
-			self::MENU_SLUG
-		);
-
-		add_settings_field(
-			'api_base',
-			__( 'API base URL', 'handypay-payments'),
-			array( $this, 'field_text' ),
-			self::MENU_SLUG,
-			'handypay_api',
-			array( 'key' => 'api_base', 'type' => 'url', 'placeholder' => HANDYPAY_API_BASE_DEFAULT )
-		);
-
-		add_settings_field(
-			'api_key',
-			__( 'Live API key', 'handypay-payments'),
-			array( $this, 'field_secret' ),
-			self::MENU_SLUG,
-			'handypay_api',
-			array( 'key' => 'api_key' )
-		);
-
-		add_settings_field(
-			'test_api_key',
-			__( 'Test API key', 'handypay-payments'),
-			array( $this, 'field_secret' ),
-			self::MENU_SLUG,
-			'handypay_api',
-			array( 'key' => 'test_api_key' )
-		);
-
-		add_settings_field(
-			'test_mode',
-			__( 'Test mode', 'handypay-payments'),
-			array( $this, 'field_checkbox' ),
-			self::MENU_SLUG,
-			'handypay_api',
-			array( 'key' => 'test_mode', 'label' => __( 'Run in test mode: checkout uses your test key, so only test cards work and no real money moves', 'handypay-payments') )
-		);
-
-		add_settings_section(
-			'handypay_webhook',
-			__( 'Payment confirmations (webhook)', 'handypay-payments'),
-			array( __CLASS__, 'render_webhook_status' ),
-			self::MENU_SLUG
-		);
-
-		add_settings_section(
-			'handypay_advanced',
-			__( 'Advanced', 'handypay-payments'),
-			function () {
-				echo '<p class="hp-muted">' . esc_html__( 'Leave these empty. HandyPay fills them in by itself. Paste a signing secret only if you created the webhook by hand in the HandyPay portal.', 'handypay-payments') . '</p>';
-			},
-			self::MENU_SLUG
-		);
-		add_settings_field(
-			'webhook_secret',
-			__( 'Signing secret', 'handypay-payments'),
-			array( $this, 'field_secret' ),
-			self::MENU_SLUG,
-			'handypay_advanced',
-			array( 'key' => 'webhook_secret' )
-		);
-		add_settings_field(
-			'test_webhook_secret',
-			__( 'Test signing secret', 'handypay-payments'),
-			array( $this, 'field_secret' ),
-			self::MENU_SLUG,
-			'handypay_advanced',
-			array( 'key' => 'test_webhook_secret' )
-		);
-
-		add_settings_section(
-			'handypay_currency',
-			__( 'Currency', 'handypay-payments'),
-			function () {
-				echo '<p>' . esc_html__( 'Buttons that name no currency of their own charge in this one. Changing it changes what those buttons charge, so check your pages afterwards.', 'handypay-payments') . '</p>';
-			},
-			self::MENU_SLUG
-		);
-		add_settings_field(
-			'default_currency',
-			__( 'Default currency', 'handypay-payments'),
-			array( $this, 'field_select' ),
-			self::MENU_SLUG,
-			'handypay_currency',
-			array( 'key' => 'default_currency', 'value' => self::default_currency(), 'options' => self::currencies() )
-		);
-
-		add_settings_section(
-			'handypay_pages',
-			__( 'Redirect pages', 'handypay-payments'),
-			function () {
-				echo '<p>' . esc_html__( 'Where customers go after a successful or cancelled payment. If unset, they return to the home page.', 'handypay-payments') . '</p>';
-			},
-			self::MENU_SLUG
-		);
-
-		add_settings_field(
-			'success_page_id',
-			__( 'Success page', 'handypay-payments'),
-			array( $this, 'field_page' ),
-			self::MENU_SLUG,
-			'handypay_pages',
-			array( 'key' => 'success_page_id' )
-		);
-
-		add_settings_field(
-			'cancel_page_id',
-			__( 'Cancel page', 'handypay-payments'),
-			array( $this, 'field_page' ),
-			self::MENU_SLUG,
-			'handypay_pages',
-			array( 'key' => 'cancel_page_id' )
-		);
-
-		add_settings_section(
-			'handypay_appearance',
-			__( 'Appearance', 'handypay-payments'),
-			'__return_false',
-			self::MENU_SLUG
-		);
-
-		add_settings_field(
-			'button_text',
-			__( 'Default button text', 'handypay-payments'),
-			array( $this, 'field_text' ),
-			self::MENU_SLUG,
-			'handypay_appearance',
-			array( 'key' => 'button_text', 'type' => 'text', 'placeholder' => 'Pay with HandyPay' )
-		);
-
-		add_settings_field(
-			'button_bg',
-			__( 'Button background', 'handypay-payments'),
-			array( $this, 'field_color' ),
-			self::MENU_SLUG,
-			'handypay_appearance',
-			array( 'key' => 'button_bg' )
-		);
-
-		add_settings_field(
-			'button_text_color',
-			__( 'Button text color', 'handypay-payments'),
-			array( $this, 'field_color' ),
-			self::MENU_SLUG,
-			'handypay_appearance',
-			array( 'key' => 'button_text_color' )
-		);
-
-		add_settings_field(
-			'button_hover_bg',
-			__( 'Button hover background', 'handypay-payments'),
-			array( $this, 'field_color' ),
-			self::MENU_SLUG,
-			'handypay_appearance',
-			array( 'key' => 'button_hover_bg' )
-		);
-
-		add_settings_field(
-			'button_radius',
-			__( 'Corner radius (px)', 'handypay-payments'),
-			array( $this, 'field_number' ),
-			self::MENU_SLUG,
-			'handypay_appearance',
-			array( 'key' => 'button_radius', 'min' => 0, 'max' => 40, 'step' => 1 )
-		);
-
-		add_settings_field(
-			'_size_presets',
-			__( 'Quick size', 'handypay-payments'),
-			array( $this, 'field_size_presets' ),
-			self::MENU_SLUG,
-			'handypay_appearance'
-		);
-
-		add_settings_field(
-			'button_padding_y',
-			__( 'Vertical padding (px)', 'handypay-payments'),
-			array( $this, 'field_number' ),
-			self::MENU_SLUG,
-			'handypay_appearance',
-			array( 'key' => 'button_padding_y', 'min' => 0, 'max' => 40, 'step' => 1 )
-		);
-
-		add_settings_field(
-			'button_padding_x',
-			__( 'Horizontal padding (px)', 'handypay-payments'),
-			array( $this, 'field_number' ),
-			self::MENU_SLUG,
-			'handypay_appearance',
-			array( 'key' => 'button_padding_x', 'min' => 0, 'max' => 80, 'step' => 1 )
-		);
-
-		add_settings_field(
-			'button_font_size',
-			__( 'Font size (px)', 'handypay-payments'),
-			array( $this, 'field_number' ),
-			self::MENU_SLUG,
-			'handypay_appearance',
-			array( 'key' => 'button_font_size', 'min' => 10, 'max' => 28, 'step' => 1 )
-		);
-
-		add_settings_field(
-			'button_font_weight',
-			__( 'Font weight', 'handypay-payments'),
-			array( $this, 'field_select' ),
-			self::MENU_SLUG,
-			'handypay_appearance',
-			array(
-				'key'     => 'button_font_weight',
-				'options' => array(
-					400 => __( 'Regular (400)', 'handypay-payments'),
-					500 => __( 'Medium (500)', 'handypay-payments'),
-					600 => __( 'Semibold (600)', 'handypay-payments'),
-					700 => __( 'Bold (700)', 'handypay-payments'),
-					800 => __( 'Extra bold (800)', 'handypay-payments'),
-				),
-			)
-		);
-
-		add_settings_field(
-			'button_font_family',
-			__( 'Font', 'handypay-payments'),
-			array( $this, 'field_font' ),
-			self::MENU_SLUG,
-			'handypay_appearance'
-		);
-
-		add_settings_field(
-			'show_powered_by',
-			__( 'Payment-page credit', 'handypay-payments'),
-			array( $this, 'field_checkbox' ),
-			self::MENU_SLUG,
-			'handypay_appearance',
-			array(
-				'key'   => 'show_powered_by',
-				'label' => __( 'Show “Secure checkout powered by HandyPay” on your payment pages', 'handypay-payments'),
-			)
-		);
-
-		add_settings_field(
-			'_preview',
-			__( 'Live preview', 'handypay-payments'),
-			array( $this, 'field_preview' ),
-			self::MENU_SLUG,
-			'handypay_appearance'
-		);
-	}
-
-	/** What the plugin really knows about payment confirmations, per mode. */
-	public static function render_webhook_status() {
-		$shown = false;
-		foreach ( array( 'live' => __( 'Live', 'handypay-payments' ), 'test' => __( 'Test', 'handypay-payments' ) ) as $mode => $label ) {
-			if ( ! self::get( Handypay_Webhook_Setup::key_slot( $mode ), '' ) ) {
-				continue;
-			}
-			$shown = true;
-			$state = Handypay_Webhook_Setup::state( $mode );
-			$ok    = 'ok' === $state['status'];
-			if ( $ok ) {
-				/* translators: %s: how long ago */
-				$text = sprintf( __( 'Working. Last checked %s ago.', 'handypay-payments' ), human_time_diff( (int) $state['checked_at'] ) );
-				if ( '' !== $state['last_error'] ) {
-					/* translators: %s: what the site answered, e.g. "HTTP 403" */
-					$text .= ' ' . sprintf( __( 'The last message from HandyPay did not get through (%s). A security plugin or firewall on this site may be blocking HandyPay.', 'handypay-payments' ), $state['last_error'] );
-				}
-			} elseif ( 'local' === $state['status'] ) {
-				$text = Handypay_Webhook_Setup::local_text();
-			} elseif ( '' === $state['status'] || 'working' === $state['status'] ) {
-				$text = __( 'Not checked yet. Press Repair connection to check now.', 'handypay-payments' );
-			} else {
-				$text = Handypay_Webhook_Setup::problem_text( $mode, $state );
-			}
-			echo '<p class="' . ( $ok ? 'hp-inline-ok' : 'hp-muted' ) . '"><span class="hp-status-dot hp-status-dot--' . ( $ok ? 'on' : 'off' ) . '"></span><strong>' . esc_html( $label ) . ':</strong> ' . esc_html( $text ) . '</p>';
-		}
-		if ( $shown ) {
-			echo '<p><a class="button" href="' . esc_url( Handypay_Webhook_Setup::repair_url() ) . '">' . esc_html__( 'Repair connection', 'handypay-payments' ) . '</a></p>';
-		} else {
-			echo '<p class="hp-muted">' . esc_html__( 'HandyPay tells this site when a payment goes through. This is set up for you when you connect or save an API key.', 'handypay-payments' ) . '</p>';
-		}
 	}
 
 	// ── Sanitization ────────────────────────────────────────────────────────
@@ -1110,6 +847,13 @@ class Handypay_Settings {
 		}
 		$existing = get_option( self::OPTION_NAME, self::defaults() );
 		$existing = is_array( $existing ) ? $existing : self::defaults();
+		// Each tab of the Settings screen sends only its own fields, with their names
+		// in _fields. An unticked box among them means "off"; everything that was not
+		// on the tab stays as it is (blank secrets are put back further down).
+		if ( ! self::$saving && isset( $input['_fields'] ) ) {
+			$shown = array_flip( explode( ',', (string) $input['_fields'] ) );
+			$input = array_intersect_key( $input, $shown ) + array_diff_key( array_merge( $out, $existing ), $shown, array_flip( self::SECRETS ) );
+		}
 		if ( isset( $input['api_base'] ) ) {
 			// The API key rides in an Authorization header on every request, so
 			// the base URL must be HTTPS and one of HandyPay's own hosts —
@@ -1120,7 +864,8 @@ class Handypay_Settings {
 			if ( $candidate && 0 === strpos( $candidate, 'https://' ) && in_array( $host, (array) $allowed, true ) ) {
 				$out['api_base'] = $candidate;
 			} else {
-				add_settings_error( self::OPTION_NAME, 'handypay_api_base', __( 'API base URL must be an official HandyPay HTTPS endpoint — keeping the previous value.', 'handypay-payments'), 'error' );
+				self::keep_typed( array( 'api_base' => sanitize_text_field( (string) $input['api_base'] ) ) );
+				add_settings_error( self::OPTION_NAME, 'handypay_api_base', __( 'The API base URL must be an official HandyPay HTTPS address. The previous one was kept.', 'handypay-payments'), 'error' );
 			}
 		}
 		$out['api_key']         = isset( $input['api_key'] ) ? sanitize_text_field( $input['api_key'] ) : '';
@@ -1178,7 +923,7 @@ class Handypay_Settings {
 		// save other fields without re-pasting their secrets). A save made by the
 		// plugin itself means exactly what it says, blanks included.
 		if ( ! self::$saving ) {
-			foreach ( array( 'api_key', 'test_api_key', 'webhook_secret', 'test_webhook_secret' ) as $slot ) {
+			foreach ( self::SECRETS as $slot ) {
 				if ( empty( $out[ $slot ] ) && ! empty( $existing[ $slot ] ) ) {
 					$out[ $slot ] = $existing[ $slot ];
 				}
@@ -1194,6 +939,7 @@ class Handypay_Settings {
 			// saving another setting must not start real payments.
 			if ( $out['test_mode'] && empty( $existing['test_mode'] ) && empty( $out['test_api_key'] ) && ! defined( 'HANDYPAY_TEST_API_KEY' ) ) {
 				$out['test_mode'] = 0;
+				self::keep_typed( array( 'test_mode' => 1 ) );
 				add_settings_error( self::OPTION_NAME, 'handypay_test_mode', __( 'Test mode was not turned on, because it needs a test API key and none is saved. Create one in the HandyPay portal, paste it under Test API key and try again.', 'handypay-payments' ), 'error' );
 			}
 			// Flipping the toggle by hand is an explicit choice; the onboarding
@@ -1216,46 +962,6 @@ class Handypay_Settings {
 		return $out;
 	}
 
-	// ── Field renderers ─────────────────────────────────────────────────────
-
-	public function field_text( $args ) {
-		$value = self::get( $args['key'], '' );
-		printf(
-			'<input type="%s" name="%s[%s]" value="%s" placeholder="%s" class="regular-text handypay-input" data-handypay-field="%s" />',
-			esc_attr( $args['type'] ?? 'text' ),
-			esc_attr( self::OPTION_NAME ),
-			esc_attr( $args['key'] ),
-			esc_attr( (string) $value ),
-			esc_attr( $args['placeholder'] ?? '' ),
-			esc_attr( $args['key'] )
-		);
-	}
-
-	public function field_secret( $args ) {
-		$value = self::get( $args['key'], '' );
-		$masked = $value ? str_repeat( '•', 8 ) : '';
-		printf(
-			'<input type="password" name="%s[%s]" value="" placeholder="%s" autocomplete="off" class="regular-text" />',
-			esc_attr( self::OPTION_NAME ),
-			esc_attr( $args['key'] ),
-			esc_attr( $masked ? __( 'Leave blank to keep existing value', 'handypay-payments') : '' )
-		);
-		if ( $value ) {
-			echo ' <span class="description">' . esc_html__( 'A value is stored. Leave blank to keep it.', 'handypay-payments') . '</span>';
-		}
-	}
-
-	public function field_checkbox( $args ) {
-		$value = self::get( $args['key'], 0 );
-		printf(
-			'<label><input type="checkbox" name="%s[%s]" value="1" %s /> %s</label>',
-			esc_attr( self::OPTION_NAME ),
-			esc_attr( $args['key'] ),
-			checked( 1, (int) $value, false ),
-			esc_html( $args['label'] ?? '' )
-		);
-	}
-
 	/** Accepts #rgb / #rrggbb / rgba()… Falls back to $default if invalid. */
 	public static function sanitize_color( $value, $default = '' ) {
 		$value = trim( (string) $value );
@@ -1273,347 +979,587 @@ class Handypay_Settings {
 		return $default;
 	}
 
-	public function field_color( $args ) {
-		$value = (string) self::get( $args['key'], '' );
-		printf(
-			'<input type="text" class="handypay-color-picker handypay-input" name="%s[%s]" value="%s" data-default-color="%s" data-handypay-field="%s" />',
-			esc_attr( self::OPTION_NAME ),
-			esc_attr( $args['key'] ),
-			esc_attr( $value ),
-			esc_attr( self::defaults()[ $args['key'] ] ?? '' ),
-			esc_attr( $args['key'] )
-		);
+	// ── Typed values that could not be saved ────────────────────────────────
+
+	/** Keep what was typed when saving failed, so the form can show it once more. Never for keys or secrets. */
+	public static function keep_typed( array $fields ) {
+		$name  = self::TYPED . get_current_user_id();
+		$typed = get_transient( $name );
+		set_transient( $name, array_merge( is_array( $typed ) ? $typed : array(), $fields ), MINUTE_IN_SECONDS );
 	}
 
-	public function field_number( $args ) {
-		$value = (string) self::get( $args['key'], '' );
-		printf(
-			'<input type="number" name="%s[%s]" value="%s" min="%s" max="%s" step="%s" class="small-text handypay-input" data-handypay-field="%s" /> px',
-			esc_attr( self::OPTION_NAME ),
-			esc_attr( $args['key'] ),
-			esc_attr( $value ),
-			esc_attr( (string) ( $args['min'] ?? 0 ) ),
-			esc_attr( (string) ( $args['max'] ?? 100 ) ),
-			esc_attr( (string) ( $args['step'] ?? 1 ) ),
-			esc_attr( $args['key'] )
-		);
+	/** What keep_typed() kept, one time. */
+	private static function take_typed() {
+		$name  = self::TYPED . get_current_user_id();
+		$typed = get_transient( $name );
+		delete_transient( $name );
+		return is_array( $typed ) ? $typed : array();
 	}
 
-	public function field_select( $args ) {
-		$value   = (string) ( $args['value'] ?? self::get( $args['key'], '' ) );
-		$options = $args['options'] ?? array();
-		printf(
-			'<select name="%s[%s]" class="handypay-input" data-handypay-field="%s">',
-			esc_attr( self::OPTION_NAME ),
-			esc_attr( $args['key'] ),
-			esc_attr( $args['key'] )
-		);
-		foreach ( $options as $opt_val => $opt_label ) {
-			printf(
-				'<option value="%s" %s>%s</option>',
-				esc_attr( (string) $opt_val ),
-				selected( (string) $value, (string) $opt_val, false ),
-				esc_html( (string) $opt_label )
-			);
-		}
-		echo '</select>';
-	}
+	// ── Disconnect ──────────────────────────────────────────────────────────
 
-	public function field_size_presets() {
-		$presets = self::size_presets();
-		echo '<div class="handypay-presets">';
-		foreach ( $presets as $key => $vals ) {
-			$labels = array( 'sm' => __( 'Small', 'handypay-payments'), 'md' => __( 'Medium', 'handypay-payments'), 'lg' => __( 'Large', 'handypay-payments') );
-			printf(
-				'<button type="button" class="button handypay-preset" data-handypay-preset="%s" data-padding-y="%d" data-padding-x="%d" data-font-size="%d" data-radius="%d">%s</button> ',
-				esc_attr( $key ),
-				(int) $vals['padding_y'],
-				(int) $vals['padding_x'],
-				(int) $vals['font_size'],
-				(int) $vals['radius'],
-				esc_html( $labels[ $key ] )
-			);
-		}
-		echo '</div>';
-		echo '<p class="description">' . esc_html__( 'Fills in the padding, font size, and radius below. You can still tweak each value after picking a preset.', 'handypay-payments') . '</p>';
-	}
-
-	public function field_font() {
-		$value = (string) self::get( 'button_font_family', 'inter' );
-		$choices = Handypay_Fonts::all_choices();
-
-		// Group by group label for the optgroups.
-		$grouped = array();
-		foreach ( $choices as $c ) {
-			$grouped[ $c['group'] ][] = $c;
-		}
-
-		echo '<select name="' . esc_attr( self::OPTION_NAME ) . '[button_font_family]" class="handypay-input" data-handypay-field="button_font_family">';
-		foreach ( $grouped as $group_label => $items ) {
-			echo '<optgroup label="' . esc_attr( $group_label ) . '">';
-			foreach ( $items as $c ) {
-				printf(
-					'<option value="%s" %s>%s</option>',
-					esc_attr( $c['id'] ),
-					selected( $value, $c['id'], false ),
-					esc_html( $c['label'] )
-				);
+	/** A key or the mode changed: what was remembered about the account may be about another one. */
+	public static function forget_account( $old, $new ) {
+		foreach ( array( 'api_key', 'test_api_key', 'test_mode' ) as $key ) {
+			if ( ( is_array( $old ) ? $old[ $key ] ?? '' : '' ) !== ( is_array( $new ) ? $new[ $key ] ?? '' : '' ) ) {
+				delete_transient( self::CONNECTION_TRANSIENT );
+				delete_transient( Handypay_Service_Hub::ACCOUNT_TRANSIENT );
+				delete_transient( Handypay_Service_Hub::ACCOUNT_TRANSIENT . '_wait' );
+				return;
 			}
-			echo '</optgroup>';
 		}
-		echo '</select>';
-		echo ' <a class="button" href="' . esc_url( admin_url( 'admin.php?page=' . Handypay_Admin_Fonts::MENU_SLUG ) ) . '">' . esc_html__( 'Manage uploaded fonts →', 'handypay-payments') . '</a>';
-		echo '<p class="description">' . esc_html__( 'Pick a built-in, a Google Font, or one you uploaded. Need a custom one? Upload it via Fonts.', 'handypay-payments') . '</p>';
 	}
 
-	public function field_preview() {
-		$bg     = (string) self::get( 'button_bg', '#111111' );
-		$txt    = (string) self::get( 'button_text_color', '#ffffff' );
-		$hover  = (string) self::get( 'button_hover_bg', '#222222' );
-		$rad    = (int) self::get( 'button_radius', 10 );
-		$py     = (int) self::get( 'button_padding_y', 12 );
-		$px     = (int) self::get( 'button_padding_x', 20 );
-		$fs     = (int) self::get( 'button_font_size', 15 );
-		$fw     = (int) self::get( 'button_font_weight', 600 );
-		$label  = (string) self::get( 'button_text', __( 'Pay with HandyPay', 'handypay-payments') );
+	/**
+	 * admin-post.php handler for Disconnect. HandyPay stops sending confirmations
+	 * to this site, and the keys and signing secrets are removed from it. Payment
+	 * records stay. The key itself can only be deleted in the portal.
+	 */
+	public static function handle_disconnect() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( -1 );
+		}
+		check_admin_referer( 'handypay_disconnect' );
+		if ( self::is_fixed( 'api_key' ) || self::is_fixed( 'test_api_key' ) ) {
+			add_settings_error( self::OPTION_NAME, 'handypay_disconnect', __( 'Not disconnected: the API key is set in wp-config.php. Remove that line first.', 'handypay-payments' ), 'error' );
+			self::back_to_settings();
+		}
+		$opt    = get_option( self::OPTION_NAME, self::defaults() );
+		$ends   = array();
+		$failed = false;
+		foreach ( array( 'live', 'test' ) as $mode ) {
+			$key = (string) self::get( Handypay_Webhook_Setup::key_slot( $mode ), '' );
+			if ( '' !== $key ) {
+				$failed = is_wp_error( Handypay_Webhook_Setup::remove( $mode ) ) || $failed;
+				// A copy of a shop holds the shop's own key. Deleting it would stop the shop.
+				if ( ! Handypay_Webhook_Setup::is_copy( $mode ) ) {
+					$ends[] = '<code>' . esc_html( substr( $key, -4 ) ) . '</code>';
+				}
+			}
+		}
+		foreach ( self::SECRETS as $slot ) {
+			$opt[ $slot ] = '';
+		}
+		// The next account starts from the beginning, whatever was chosen for this one.
+		$opt['test_mode']   = 0;
+		$opt['mode_choice'] = '';
+		self::save( $opt );
+		update_option( Handypay_Api_Client::SUSPENDED_OPTION, 0, false );
+		delete_option( 'handypay_onboarding_completed' );
+		delete_transient( 'handypay_onboarding_sync' );
+		delete_option( Handypay_Plan::OPTION );
 
-		$font_id = (string) self::get( 'button_font_family', 'inter' );
-		$font    = Handypay_Fonts::resolve( $font_id );
-
-		$style  = sprintf(
-			'--handypay-bg:%s;--handypay-text:%s;--handypay-hover-bg:%s;--handypay-radius:%dpx;--handypay-padding-y:%dpx;--handypay-padding-x:%dpx;--handypay-font-size:%dpx;--handypay-font-weight:%d;--handypay-font-family:%s;',
-			esc_attr( $bg ),
-			esc_attr( $txt ),
-			esc_attr( $hover ),
-			$rad, $py, $px, $fs, $fw,
-			esc_attr( $font['family'] )
-		);
-
-		// Map each font ID → metadata the JS needs to swap fonts live.
-		$font_map = array();
-		foreach ( Handypay_Fonts::all_choices() as $c ) {
-			$r = Handypay_Fonts::resolve( $c['id'] );
-			$font_map[ $c['id'] ] = array(
-				'family'     => $r['family'],
-				'stylesheet' => $r['stylesheet'],
+		$urls = self::portal_urls();
+		$text = esc_html__( 'This site is disconnected from HandyPay and can no longer take payments. Your payment records are still here.', 'handypay-payments' );
+		if ( $ends ) {
+			$text .= ' ' . sprintf(
+				/* translators: 1: link to the API keys page, 2: last four characters of the API key or keys */
+				esc_html( _n( 'If no other website uses it, open your %1$s and delete the key ending in %2$s. A copy of a shop uses the same key as the shop: then keep it.', 'If no other website uses them, open your %1$s and delete the keys ending in %2$s. A copy of a shop uses the same keys as the shop: then keep them.', count( $ends ), 'handypay-payments' ) ),
+				'<a href="' . esc_url( $urls['api_keys'] ) . '" target="_blank" rel="noopener">' . esc_html__( 'HandyPay API keys', 'handypay-payments' ) . '</a>',
+				implode( ', ', $ends )
 			);
 		}
-		// Feed the live-preview font data to handypay-admin.js, which creates the
-		// preview <link>/<style> elements itself. No inline <link>/<style>/<script>
-		// tags are emitted here (WordPress.org requires assets be enqueued).
-		$preview_js = sprintf(
-			'window.HandypayFontMap = %s; window.HandypayCustomFontCss = %s; window.HandypayCurrentFont = %s;',
-			wp_json_encode( $font_map ),
-			wp_json_encode( Handypay_Fonts::all_custom_font_face_css() ),
-			wp_json_encode( $font_id )
-		);
-		wp_add_inline_script( 'handypay-admin', $preview_js, 'before' );
-		?>
-		<div class="handypay-preview" id="handypay-preview-host">
-			<div class="handypay-pay" data-handypay-preview style="<?php echo esc_attr( $style ); ?>">
-				<button type="button" class="handypay-button" data-handypay-preview-btn>
-					<span class="handypay-button__label" data-handypay-preview-label><?php echo esc_html( $label ); ?></span>
-					<span class="handypay-button__spinner" aria-hidden="true"></span>
-				</button>
-			</div>
-			<p class="description"><?php esc_html_e( 'Updates as you change settings above. Hover to see the hover state.', 'handypay-payments'); ?></p>
-		</div>
-		<?php
+		if ( $failed ) {
+			$text .= ' ' . sprintf(
+				/* translators: %s: link to the webhooks page */
+				esc_html__( 'HandyPay did not answer when asked to stop sending payment confirmations here. Please delete this site under %s too.', 'handypay-payments' ),
+				'<a href="' . esc_url( $urls['webhooks'] ) . '" target="_blank" rel="noopener">' . esc_html__( 'webhooks', 'handypay-payments' ) . '</a>'
+			);
+		}
+		add_settings_error( self::OPTION_NAME, 'handypay_disconnect', $text, $failed ? 'warning' : 'updated' );
+		self::back_to_settings();
 	}
 
-	public function field_page( $args ) {
-		$value = (int) self::get( $args['key'], 0 );
-		$args_dropdown = array(
-			'echo'              => 0,
-			'name'              => esc_attr( self::OPTION_NAME . '[' . $args['key'] . ']' ),
-			'selected'          => $value,
-			'show_option_none'  => __( '— None —', 'handypay-payments'),
-			'option_none_value' => 0,
+	private static function back_to_settings() {
+		set_transient( 'settings_errors', get_settings_errors(), 30 );
+		wp_safe_redirect( self::tab_url() . '&settings-updated=1' );
+		exit;
+	}
+
+	// ── Screen ──────────────────────────────────────────────────────────────
+
+	/** Tab => its name. */
+	private static function tabs() {
+		return array(
+			'connection' => __( 'Connection', 'handypay-payments' ),
+			'checkout'   => __( 'Checkout', 'handypay-payments' ),
+			'button'     => __( 'Button look', 'handypay-payments' ),
+			'fonts'      => __( 'Fonts', 'handypay-payments' ),
+			'advanced'   => __( 'Advanced', 'handypay-payments' ),
 		);
-		// wp_kses_post() would strip the whole menu, so allow exactly what wp_dropdown_pages() builds.
-		echo wp_kses(
-			wp_dropdown_pages( $args_dropdown ),
+	}
+
+	public static function tab_url( $tab = 'connection' ) {
+		return admin_url( 'admin.php?page=' . self::MENU_SLUG . ( 'connection' === $tab ? '' : '&tab=' . $tab ) );
+	}
+
+	/** Portal page where the merchant approves this site; it sends them back to $page with a key. */
+	public static function connect_url( $page ) {
+		return add_query_arg(
 			array(
-				'select' => array( 'name' => true, 'id' => true, 'class' => true ),
-				'option' => array( 'value' => true, 'selected' => true, 'class' => true ),
-			)
+				'return_url' => rawurlencode( admin_url( 'admin.php?page=' . $page ) ),
+				'state'      => self::issue_connect_state(),
+				'site_name'  => rawurlencode( get_bloginfo( 'name' ) ),
+				'site_url'   => rawurlencode( home_url( '/' ) ),
+			),
+			self::portal_urls()['connect']
 		);
 	}
 
-	// ── Page render ─────────────────────────────────────────────────────────
+	/** The pay button's real styles and the merchant's own fonts, for the previews here and in the setup steps. */
+	public static function assets() {
+		if ( ! Handypay_App_Shell::is_app_screen() || ! in_array( Handypay_App_Shell::current_page(), array( self::MENU_SLUG, Handypay_Setup_Wizard::MENU_SLUG ), true ) ) {
+			return;
+		}
+		Handypay_Plugin::register_frontend_assets();
+		wp_enqueue_style( 'handypay' );
+		wp_add_inline_style( 'handypay', Handypay_Fonts::all_custom_font_face_css() );
+		wp_enqueue_script( 'handypay-settings', HANDYPAY_PLUGIN_URL . 'assets/js/handypay-settings.js', array(), HANDYPAY_VERSION, true );
+	}
 
 	public function render_page() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		?>
-		<div class="wrap hp-page-wrap hp-settings-wrap">
-			<header class="hp-page-head">
-				<h1 class="hp-page-head__title"><?php esc_html_e( 'Settings', 'handypay-payments'); ?></h1>
-				<?php if ( self::is_configured() ) : ?>
-					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="hp-page-head__actions">
-						<?php wp_nonce_field( 'handypay_test_connection' ); ?>
-						<input type="hidden" name="action" value="handypay_test_connection" />
-						<button type="submit" class="hp-link"><?php esc_html_e( 'Test connection', 'handypay-payments'); ?></button>
-					</form>
-				<?php endif; ?>
-			</header>
-
-			<?php settings_errors(); ?>
-
-			<?php $this->render_status_panel(); ?>
-
-			<?php if ( ! self::is_configured() ) : ?>
-				<?php $this->render_onboarding_wizard(); ?>
-			<?php endif; ?>
-
-			<form method="post" action="options.php" class="hp-settings-form">
-				<?php
-				settings_fields( self::OPTION_GROUP );
-				do_settings_sections( self::MENU_SLUG );
-				submit_button( null, 'primary hp-btn hp-btn--primary' );
-				?>
-			</form>
-
-			<section class="hp-section">
-				<header class="hp-section__head">
-					<h2 class="hp-section__title"><?php esc_html_e( 'Fonts', 'handypay-payments'); ?></h2>
-				</header>
-				<div class="hp-panel">
-					<p class="hp-muted" style="margin-top:0"><?php esc_html_e( 'Use a built-in, Google, or your own uploaded font for the pay button and checkout.', 'handypay-payments'); ?></p>
-					<a class="hp-btn hp-btn--primary" href="<?php echo esc_url( admin_url( 'admin.php?page=' . Handypay_Admin_Fonts::MENU_SLUG ) ); ?>"><?php esc_html_e( 'Manage fonts →', 'handypay-payments'); ?></a>
-				</div>
-			</section>
-
-			<section class="hp-section">
-				<header class="hp-section__head">
-					<h2 class="hp-section__title"><?php esc_html_e( 'Shortcode reference', 'handypay-payments'); ?></h2>
-				</header>
-				<div class="hp-panel">
-					<p class="hp-muted" style="margin-top:0"><?php esc_html_e( 'Drop this into any post or page:', 'handypay-payments'); ?></p>
-					<pre class="hp-code"><code>[handypay_pay amount="50.00" currency="USD" description="Consulting hour" button_text="Pay now"]</code></pre>
-					<dl class="hp-key-value" style="margin-top:14px">
-						<dt><code>amount</code></dt>     <dd><?php esc_html_e( 'Required. Decimal, e.g. 50.00', 'handypay-payments'); ?></dd>
-						<dt><code>currency</code></dt>   <dd><?php esc_html_e( 'ISO code; defaults to the Default currency set above', 'handypay-payments'); ?></dd>
-						<dt><code>description</code></dt><dd><?php esc_html_e( 'Shown to the customer at checkout', 'handypay-payments'); ?></dd>
-						<dt><code>button_text</code></dt><dd><?php esc_html_e( 'Overrides the default below', 'handypay-payments'); ?></dd>
-						<dt><code>customer_email</code></dt><dd><?php esc_html_e( 'Pre-fills the checkout email', 'handypay-payments'); ?></dd>
-						<dt><code>quantity</code></dt>   <dd><?php esc_html_e( 'Integer, defaults to 1', 'handypay-payments'); ?></dd>
-						<dt><code>link</code></dt>       <dd><?php esc_html_e( 'Use a saved Payment Button by slug', 'handypay-payments'); ?></dd>
-					</dl>
-				</div>
-			</section>
-
-			<?php self::render_app_download(); ?>
-		</div>
-		<?php
-	}
-
-	// ── Onboarding UI ───────────────────────────────────────────────────────
-
-	private function render_status_panel() {
-		$status = self::get_connection_status();
-		if ( ! self::is_configured() ) {
-			return;
+		$tabs = array();
+		foreach ( self::tabs() as $key => $name ) {
+			$tabs[ $key ] = array( $name, self::tab_url( $key ) );
 		}
-		$suspended = class_exists( 'Handypay_Api_Client' ) && Handypay_Api_Client::is_suspended();
-		// A suspended account always shows the suspended state, regardless of any
-		// stale "ok" from a connection test taken before the ban.
-		$state = $suspended ? 'suspended'
-			: ( $status && ! empty( $status['ok'] ) ? 'ok'
-			: ( $status && empty( $status['ok'] ) ? 'err' : 'idle' ) );
-		?>
-		<div class="hp-conn hp-conn--<?php echo esc_attr( $state ); ?>">
-			<span class="hp-status-dot hp-status-dot--<?php echo 'ok' === $state ? 'on' : 'off'; ?>" aria-hidden="true"></span>
-			<?php if ( 'suspended' === $state ) : ?>
-				<strong><?php esc_html_e( 'Account suspended.', 'handypay-payments'); ?></strong>
-				<span class="hp-muted"><?php esc_html_e( 'Your HandyPay account has been suspended. Please contact support@tryhandypay.com.', 'handypay-payments'); ?></span>
-			<?php elseif ( 'ok' === $state ) : ?>
-				<strong><?php esc_html_e( 'Connected to HandyPay.', 'handypay-payments'); ?></strong>
-				<span class="hp-muted">
-					<?php
-					/* translators: %s = relative time */
-					printf( esc_html__( 'Last verified %s ago.', 'handypay-payments'), esc_html( human_time_diff( (int) $status['checked_at'] ) ) );
-					?>
-				</span>
-			<?php elseif ( 'err' === $state ) : ?>
-				<strong><?php esc_html_e( 'Connection failed.', 'handypay-payments'); ?></strong>
-				<span class="hp-muted"><?php echo esc_html( $status['error'] ?? '' ); ?></span>
-			<?php else : ?>
-				<strong><?php esc_html_e( 'Saved, not yet verified.', 'handypay-payments'); ?></strong>
-				<span class="hp-muted"><?php esc_html_e( 'Click "Test connection" above to confirm your API key works.', 'handypay-payments'); ?></span>
-			<?php endif; ?>
-		</div>
-		<?php
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which tab to show.
+		$tab   = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
+		$tab   = isset( $tabs[ $tab ] ) ? $tab : 'connection';
+		$typed = self::take_typed();
+
+		Handypay_UI::page_start( __( 'Settings', 'handypay-payments' ), __( 'Your HandyPay connection, and how paying looks and works on this site.', 'handypay-payments' ), '', array( 'narrow' => true ) );
+		settings_errors();
+		echo '<div>' . Handypay_UI::tabs( $tabs, $tab, __( 'Settings', 'handypay-payments' ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by tabs().
+		switch ( $tab ) {
+			case 'checkout':
+				$this->checkout_tab();
+				break;
+			case 'button':
+				$this->button_tab();
+				break;
+			case 'fonts':
+				Handypay_Admin_Fonts::render_tab( $typed );
+				break;
+			case 'advanced':
+				$this->advanced_tab( $typed );
+				break;
+			default:
+				$this->connection_tab( $typed );
+		}
+		Handypay_UI::page_end();
 	}
 
-	private function render_onboarding_wizard() {
-		$urls        = self::portal_urls();
-		$state       = self::issue_connect_state();
-		$return_url  = admin_url( 'admin.php?page=' . self::MENU_SLUG );
-		$connect_url = add_query_arg(
-			array(
-				'return_url' => rawurlencode( $return_url ),
-				'state'      => $state,
-				'site_name'  => rawurlencode( get_bloginfo( 'name' ) ),
-				'site_url'   => rawurlencode( home_url( '/' ) ),
-			),
-			$urls['connect']
+	// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Handypay_UI and the field helpers below return escaped markup; everything else is escaped where it is printed.
+
+	// ── Form parts ──────────────────────────────────────────────────────────
+
+	/** Form of one tab. $fields are the settings on it; see sanitize() for what happens to the others. */
+	private static function form_start( $title, $text, array $fields ) {
+		echo '<form method="post" action="' . esc_url( admin_url( 'options.php' ) ) . '" class="hpu-card">';
+		settings_fields( self::OPTION_GROUP );
+		echo '<input type="hidden" name="' . esc_attr( self::name( '_fields' ) ) . '" value="' . esc_attr( implode( ',', array_diff( $fields, array_filter( $fields, array( __CLASS__, 'is_fixed' ) ) ) ) ) . '">'
+			. '<div class="hpu-card__head"><div><h2>' . esc_html( $title ) . '</h2><p class="hpu-card__sub">' . esc_html( $text ) . '</p></div></div>';
+	}
+
+	private static function form_end() {
+		echo '<div class="hpu-card__foot">' . Handypay_UI::button( __( 'Save changes', 'handypay-payments' ), array( 'type' => 'submit', 'variant' => 'primary' ) ) . '</div></form>';
+	}
+
+	private static function name( $key ) {
+		return self::OPTION_NAME . '[' . $key . ']';
+	}
+
+	/** Input with its label, help and, after a failed save, what was wrong with it. */
+	private static function text_field( $key, $label, $help, array $attrs = array(), $error = '' ) {
+		if ( self::is_fixed( $key ) ) {
+			/* translators: %s: name of a constant */
+			$help  = sprintf( __( 'Set by %s in wp-config.php.', 'handypay-payments' ), '<code>' . self::CONSTANTS[ $key ] . '</code>' );
+			$attrs = array( 'disabled' => true ) + $attrs;
+		}
+		$id      = 'hp-' . $key;
+		$control = Handypay_UI::input(
+			$attrs + array(
+				'id'               => $id,
+				'name'             => self::name( $key ),
+				'value'            => (string) self::get( $key, self::defaults()[ $key ] ),
+				'aria-describedby' => trim( ( '' !== $error ? "$id-error " : '' ) . ( '' !== $help ? "$id-help" : '' ) ),
+				'aria-invalid'     => '' !== $error ? 'true' : false,
+			)
 		);
-		?>
-		<div class="hp-onboard">
-			<h2 class="hp-onboard__title"><?php esc_html_e( 'Connect your HandyPay account', 'handypay-payments'); ?></h2>
-			<p class="hp-onboard__lede">
-				<?php esc_html_e( 'One click. We create the API key and register the webhook for you — no copy-pasting, no secrets to manage.', 'handypay-payments'); ?>
-			</p>
-			<div class="hp-onboard__cta">
-				<a href="<?php echo esc_url( $connect_url ); ?>" class="hp-btn hp-btn--primary">
-					<?php esc_html_e( 'Connect HandyPay', 'handypay-payments'); ?> <span aria-hidden="true">→</span>
-				</a>
-				<a href="<?php echo esc_url( $urls['signup'] ); ?>" class="hp-link" target="_blank" rel="noopener">
-					<?php esc_html_e( 'Create an account', 'handypay-payments'); ?>
-				</a>
-			</div>
-			<p class="hp-onboard__manual">
-				<?php
-				echo wp_kses_post(
-					__( 'Prefer to do it by hand? Paste an API key under <strong>API connection</strong> below.', 'handypay-payments')
-				);
-				?>
-			</p>
-		</div>
-		<?php
+		return Handypay_UI::field( $id, $label, $control . self::error_line( $id, $error ), $help );
 	}
 
-	/** "Get the app" section with App Store + Google Play badges. Reusable. */
-	public static function render_app_download() {
-		$ios     = apply_filters( 'handypay_ios_app_url', 'https://apps.apple.com/app/handypay/id6751820310' );
-		$android = apply_filters( 'handypay_android_app_url', 'https://play.google.com/store/apps/details?id=com.handypay.mobile' );
-
-		$apple_svg = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.05 12.04c-.03-2.84 2.32-4.2 2.43-4.27-1.32-1.94-3.38-2.2-4.11-2.23-1.75-.18-3.41 1.03-4.3 1.03-.88 0-2.25-1-3.7-.98-1.9.03-3.66 1.1-4.64 2.8-1.98 3.43-.5 8.5 1.42 11.28.94 1.36 2.06 2.89 3.53 2.83 1.42-.06 1.96-.91 3.67-.91 1.71 0 2.2.91 3.7.88 1.53-.03 2.5-1.39 3.43-2.76 1.08-1.58 1.53-3.11 1.55-3.19-.03-.01-2.98-1.14-3.01-4.51zM14.6 4.5c.78-.95 1.31-2.27 1.16-3.58-1.13.05-2.49.75-3.3 1.7-.72.83-1.36 2.17-1.19 3.45 1.26.1 2.55-.64 3.33-1.57z"/></svg>';
-		$play_svg  = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#00d3ff" d="M3.6 2.3c-.2.2-.3.5-.3.9v17.6c0 .4.1.7.3.9l.1.1L13.5 12v-.2L3.7 2.2z"/><path fill="#ffce00" d="M17 15.3l-3.5-3.5v-.2L17 8.1l.1.1 4.1 2.3c1.2.7 1.2 1.8 0 2.5L17 15.3z"/><path fill="#00f076" d="M17.1 15.2 13.5 11.6 3.6 21.5c.4.4 1 .5 1.8.1l11.8-6.4"/><path fill="#ff3a44" d="M17.1 8.2 5.4 1.8c-.8-.5-1.4-.4-1.8 0l9.9 9.8 3.6-3.4z"/></svg>';
-		?>
-		<section class="hp-section">
-			<header class="hp-section__head">
-				<h2 class="hp-section__title"><?php esc_html_e( 'Get the HandyPay app', 'handypay-payments'); ?></h2>
-			</header>
-			<div class="hp-panel hp-app">
-				<div class="hp-app__copy">
-					<strong><?php esc_html_e( 'Run your business from your phone', 'handypay-payments'); ?></strong>
-					<p class="hp-muted"><?php esc_html_e( 'Track sales, send payment links, and get paid on the go.', 'handypay-payments'); ?></p>
-				</div>
-				<div class="hp-app__badges">
-					<a class="hp-store" href="<?php echo esc_url( $ios ); ?>" target="_blank" rel="noopener" aria-label="<?php esc_attr_e( 'Download on the App Store', 'handypay-payments'); ?>">
-						<span class="hp-store__icon"><?php echo $apple_svg; // phpcs:ignore WordPress.Security.EscapeOutput ?></span>
-						<span class="hp-store__text"><small><?php esc_html_e( 'Download on the', 'handypay-payments'); ?></small><strong><?php esc_html_e( 'App Store', 'handypay-payments'); ?></strong></span>
-					</a>
-					<a class="hp-store" href="<?php echo esc_url( $android ); ?>" target="_blank" rel="noopener" aria-label="<?php esc_attr_e( 'Get it on Google Play', 'handypay-payments'); ?>">
-						<span class="hp-store__icon"><?php echo $play_svg; // phpcs:ignore WordPress.Security.EscapeOutput ?></span>
-						<span class="hp-store__text"><small><?php esc_html_e( 'GET IT ON', 'handypay-payments'); ?></small><strong><?php esc_html_e( 'Google Play', 'handypay-payments'); ?></strong></span>
-					</a>
-				</div>
-			</div>
-		</section>
-		<?php
+	private static function error_line( $id, $error ) {
+		return '' === $error ? '' : '<p class="hpu-error" id="' . esc_attr( $id ) . '-error">' . esc_html( $error ) . '</p>';
 	}
+
+	/** A key or signing secret. What is stored is never printed. */
+	private static function secret_field( $key, $label, $help ) {
+		return self::text_field(
+			$key,
+			$label,
+			$help,
+			array(
+				'type'         => 'password',
+				'value'        => '',
+				'autocomplete' => 'off',
+				'placeholder'  => '' !== (string) self::get( $key, '' ) ? __( 'Saved. Leave empty to keep it.', 'handypay-payments' ) : '',
+			)
+		);
+	}
+
+	/** Colour as text, with a picker beside it that fills it in. */
+	public static function color_field( $key, $label, $help = '' ) {
+		$value   = (string) self::get( $key, self::defaults()[ $key ] );
+		$hex     = preg_match( '/^#[0-9a-f]{3}$/i', $value ) ? '#' . $value[1] . $value[1] . $value[2] . $value[2] . $value[3] . $value[3] : $value;
+		$id      = 'hp-' . $key;
+		$control = '<div class="hpu-inputrow">' . Handypay_UI::input(
+			array(
+				'type'          => 'color',
+				'class'         => 'hpu-swatch',
+				'value'         => preg_match( '/^#[0-9a-f]{6}$/i', $hex ) ? strtolower( $hex ) : self::defaults()[ $key ],
+				'data-hp-color' => $id,
+				/* translators: %s: name of the field, for example "Button colour" */
+				'aria-label'    => sprintf( __( '%s: pick', 'handypay-payments' ), $label ),
+			)
+		) . Handypay_UI::input(
+			array(
+				'id'               => $id,
+				'name'             => self::name( $key ),
+				'value'            => $value,
+				'required'         => true,
+				'spellcheck'       => 'false',
+				'pattern'          => '#([A-Fa-f0-9]{3}|[A-Fa-f0-9]{6})|rgba?\([0-9., ]+\)',
+				'title'            => __( 'A colour like #11ac35', 'handypay-payments' ),
+				'data-hp-look'     => $key,
+				'aria-describedby' => '' !== $help ? "$id-help" : false,
+			)
+		) . '</div>';
+		return Handypay_UI::field( $id, $label, $control, $help );
+	}
+
+	/** Text on the button. */
+	public static function button_text_field() {
+		return self::text_field( 'button_text', __( 'Text', 'handypay-payments' ), __( 'Used by every button that has no text of its own.', 'handypay-payments' ), array( 'required' => true, 'data-hp-look' => 'button_text' ) );
+	}
+
+	/** The pay button as customers see it; handypay-settings.js keeps it up to date with the fields. */
+	public static function button_preview() {
+		$look  = array();
+		foreach ( self::defaults() as $key => $default ) {
+			$look[ $key ] = self::get( $key, $default );
+		}
+		$font  = Handypay_Fonts::resolve( (string) $look['button_font_family'] );
+		$style = sprintf(
+			'--handypay-bg:%s;--handypay-text:%s;--handypay-hover-bg:%s;--handypay-radius:%dpx;--handypay-padding-y:%dpx;--handypay-padding-x:%dpx;--handypay-font-size:%dpx;--handypay-font-weight:%d;--handypay-font-family:%s;',
+			$look['button_bg'],
+			$look['button_text_color'],
+			$look['button_hover_bg'],
+			$look['button_radius'],
+			$look['button_padding_y'],
+			$look['button_padding_x'],
+			$look['button_font_size'],
+			$look['button_font_weight'],
+			$font['family']
+		);
+		return '<div class="hpu-stage"><div class="handypay-pay" data-hp-preview style="' . esc_attr( $style ) . '"><button type="button" class="handypay-button" tabindex="-1"><span class="handypay-button__label">' . esc_html( $look['button_text'] ) . '</span></button></div>'
+			. '<p class="hpu-help">' . esc_html__( 'Preview. It follows what you change here; nothing is saved yet.', 'handypay-payments' ) . '</p></div>';
+	}
+
+	// ── Connection ──────────────────────────────────────────────────────────
+
+	private function connection_tab( array $typed ) {
+		$live = '' !== (string) self::get( 'api_key', '' );
+		$test = '' !== (string) self::get( 'test_api_key', '' );
+		$urls = self::portal_urls();
+		$keys = '<a class="hpu-link" href="' . esc_url( $urls['api_keys'] ) . '" target="_blank" rel="noopener">' . esc_html__( 'API keys in the HandyPay portal', 'handypay-payments' ) . '</a>';
+
+		if ( ! $live ) {
+			echo '<section class="hpu-card">' . Handypay_UI::empty_state(
+				'link',
+				$test ? __( 'Connect HandyPay for real payments', 'handypay-payments' ) : __( 'Connect your HandyPay account', 'handypay-payments' ),
+				$test ? __( 'This site has a test key only, so nobody can pay for real yet.', 'handypay-payments' ) : __( 'You approve this site in the HandyPay portal. HandyPay then creates the key and sets up payment confirmations for you.', 'handypay-payments' ),
+				Handypay_UI::button( __( 'Connect HandyPay', 'handypay-payments' ), array( 'href' => self::connect_url( self::MENU_SLUG ), 'variant' => 'primary' ) )
+				. Handypay_UI::button( __( 'Create a free account', 'handypay-payments' ), array( 'href' => $urls['signup'], 'new_tab' => true ) )
+			) . '</section>';
+		}
+		// With a test key only and test mode off there is nothing to report: the card above says it.
+		if ( $live || ( $test && self::is_test_mode() ) ) {
+			$this->health_card();
+		}
+
+		self::form_start(
+			__( 'Keys and test mode', 'handypay-payments' ),
+			$live ? __( 'Connect fills in the live key. The test key is only needed for test mode.', 'handypay-payments' ) : __( 'Prefer to do it by hand? Paste a key from the HandyPay portal.', 'handypay-payments' ),
+			array( 'api_key', 'test_api_key', 'test_mode' )
+		);
+		$errors = array_column( get_settings_errors( self::OPTION_NAME ), 'message', 'code' );
+		$error  = $errors['handypay_test_mode'] ?? '';
+		echo '<div class="hpu-card__body hpu-stack"><div class="hpu-formgrid">'
+			/* translators: %s: link to the API keys page */
+			. self::secret_field( 'api_key', __( 'Live key', 'handypay-payments' ), sprintf( __( 'Starts with hp_live_. Find it under %s.', 'handypay-payments' ), $keys ) )
+			. self::secret_field( 'test_api_key', __( 'Test key', 'handypay-payments' ), __( 'Starts with hp_test_. Create it in the same place.', 'handypay-payments' ) )
+			. '</div><div>'
+			. Handypay_UI::checkbox(
+				array(
+					'name'             => self::name( 'test_mode' ),
+					'checked'          => self::is_test_mode() || ! empty( $typed['test_mode'] ),
+					'aria-describedby' => '' !== $error ? 'hp-test_mode-error' : false,
+					'aria-invalid'     => '' !== $error ? 'true' : false,
+				),
+				__( 'Test mode', 'handypay-payments' ),
+				__( 'Try the whole checkout without real money: only test cards work, on every button and in WooCommerce. Customers cannot pay while it is on.', 'handypay-payments' )
+			) . self::error_line( 'hp-test_mode', $error ) . '</div></div>';
+		self::form_end();
+
+		if ( $live || $test ) {
+			$this->disconnect_card();
+		}
+	}
+
+	/** One line of the health list: what, how it is, and what that means. */
+	private static function health_row( $what, $word, $tone, $text ) {
+		return '<li><div><strong>' . esc_html( $what ) . '</strong><p class="hpu-muted">' . esc_html( $text ) . '</p></div>' . Handypay_UI::badge( '', $word, $tone ) . '</li>';
+	}
+
+	private function health_card() {
+		$account = Handypay_Service_Hub::account_summary();
+		$test    = self::is_test_mode();
+		$email   = (string) ( $account['email'] ?? '' );
+		$check   = self::get_connection_status();
+		if ( $test ) {
+			$badge = Handypay_UI::badge( 'test', __( 'Test mode', 'handypay-payments' ) );
+		} elseif ( Handypay_Api_Client::is_suspended() ) {
+			$badge = Handypay_UI::badge( '', __( 'Not taking payments', 'handypay-payments' ), 'danger' );
+		} elseif ( $check && empty( $check['ok'] ) ) {
+			$badge = Handypay_UI::badge( '', __( 'Needs attention', 'handypay-payments' ), 'warning' );
+		} else {
+			$badge = Handypay_UI::badge( 'active', __( 'Taking live payments', 'handypay-payments' ) );
+		}
+		echo '<section class="hpu-card"><div class="hpu-card__head"><div><h2>' . esc_html__( 'Connected to HandyPay', 'handypay-payments' ) . '</h2>'
+			/* translators: %s: email address of the HandyPay account */
+			. ( '' !== $email ? '<p class="hpu-card__sub">' . esc_html( sprintf( __( 'Account: %s', 'handypay-payments' ), $email ) ) . '</p>' : '' ) . '</div>'
+			. $badge . '</div><div class="hpu-card__body"><ul class="hpu-rows">';
+
+		if ( '' === self::active_api_key() ) {
+			$row = array( __( 'Missing', 'handypay-payments' ), 'danger', __( 'Nobody can pay on this site without it. Add it below.', 'handypay-payments' ) );
+		} elseif ( Handypay_Api_Client::is_suspended() ) {
+			$row = array( __( 'Suspended', 'handypay-payments' ), 'danger', __( 'HandyPay has suspended this account, so customers cannot pay. Please write to support@tryhandypay.com.', 'handypay-payments' ) );
+		} elseif ( $check && empty( $check['ok'] ) ) {
+			$row = array( __( 'Not working', 'handypay-payments' ), 'danger', (string) ( $check['error'] ?? '' ) );
+		} elseif ( $check ) {
+			/* translators: %s: how long ago, for example "5 minutes" */
+			$row = array( __( 'Working', 'handypay-payments' ), 'success', sprintf( __( 'Checked %s ago.', 'handypay-payments' ), human_time_diff( (int) $check['checked_at'] ) ) );
+		} elseif ( $account ) {
+			$row = array( __( 'Working', 'handypay-payments' ), 'success', __( 'HandyPay accepts the key.', 'handypay-payments' ) );
+		} else {
+			$row = array( __( 'Not checked yet', 'handypay-payments' ), '', __( 'HandyPay has not answered so far. Press Test connection to ask again.', 'handypay-payments' ) );
+		}
+		echo self::health_row( $test ? __( 'Test key', 'handypay-payments' ) : __( 'Live key', 'handypay-payments' ), $row[0], $row[1], $row[2] );
+		foreach ( array( 'live' => __( 'Confirmations of live payments', 'handypay-payments' ), 'test' => __( 'Confirmations of test payments', 'handypay-payments' ) ) as $mode => $what ) {
+			if ( '' !== (string) self::get( Handypay_Webhook_Setup::key_slot( $mode ), '' ) ) {
+				$row = self::confirmations( $mode );
+				echo self::health_row( $what, $row[0], $row[1], $row[2] );
+			}
+		}
+		echo '</ul></div><div class="hpu-card__foot"><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="handypay_test_connection">';
+		wp_nonce_field( 'handypay_test_connection' );
+		echo Handypay_UI::button( __( 'Test connection', 'handypay-payments' ), array( 'type' => 'submit' ) ) . '</form>'
+			. Handypay_UI::button( __( 'Repair connection', 'handypay-payments' ), array( 'href' => Handypay_Webhook_Setup::repair_url() ) ) . '</div></section>';
+	}
+
+	/** What the plugin really knows about payment confirmations. @return array{0:string,1:string,2:string} Word, tone, meaning. */
+	private static function confirmations( $mode ) {
+		$state = Handypay_Webhook_Setup::state( $mode );
+		if ( 'local' === $state['status'] ) {
+			return array( __( 'Not set up', 'handypay-payments' ), '', Handypay_Webhook_Setup::local_text() );
+		}
+		if ( '' === $state['status'] || 'working' === $state['status'] ) {
+			return array( __( 'Not checked yet', 'handypay-payments' ), '', __( 'Press Repair connection to check now.', 'handypay-payments' ) );
+		}
+		if ( 'ok' !== $state['status'] ) {
+			return array( __( 'Needs attention', 'handypay-payments' ), 'failed' === $state['status'] ? 'danger' : 'warning', Handypay_Webhook_Setup::problem_text( $mode, $state ) );
+		}
+		if ( '' !== $state['last_error'] ) {
+			/* translators: %s: what the site answered, e.g. "HTTP 403" */
+			return array( __( 'Needs attention', 'handypay-payments' ), 'warning', sprintf( __( 'The last message from HandyPay did not get through (%s). A security plugin or firewall on this site may be blocking HandyPay.', 'handypay-payments' ), $state['last_error'] ) );
+		}
+		/* translators: %s: how long ago, for example "5 minutes" */
+		return array( __( 'Working', 'handypay-payments' ), 'success', sprintf( __( 'HandyPay tells this site when somebody has paid. Checked %s ago.', 'handypay-payments' ), human_time_diff( (int) $state['checked_at'] ) ) );
+	}
+
+	private function disconnect_card() {
+		echo '<section class="hpu-card"><div class="hpu-card__head"><div><h2>' . esc_html__( 'Disconnect this site', 'handypay-payments' ) . '</h2><p class="hpu-card__sub">'
+			. esc_html__( 'Customers can no longer pay here, and HandyPay stops sending confirmations. Your payment records stay, and your HandyPay account is not changed.', 'handypay-payments' ) . '</p></div></div><div class="hpu-card__body">';
+		if ( self::is_fixed( 'api_key' ) || self::is_fixed( 'test_api_key' ) ) {
+			echo '<p>' . esc_html__( 'The key is set in wp-config.php. Remove that line there to disconnect.', 'handypay-payments' ) . '</p>';
+		} else {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"' . Handypay_UI::attrs(
+				array(
+					'data-hpu-confirm-title' => __( 'Disconnect HandyPay?', 'handypay-payments' ),
+					'data-hpu-confirm'       => __( 'Nobody can pay on this site until you connect again. Subscriptions keep renewing at HandyPay, but this site will not hear about it.', 'handypay-payments' ),
+					'data-hpu-confirm-ok'    => __( 'Disconnect', 'handypay-payments' ),
+				)
+			) . '><input type="hidden" name="action" value="handypay_disconnect">';
+			wp_nonce_field( 'handypay_disconnect' );
+			echo Handypay_UI::button( __( 'Disconnect', 'handypay-payments' ), array( 'type' => 'submit' ) ) . '</form>';
+		}
+		echo '</div></section>';
+	}
+
+	// ── Checkout ────────────────────────────────────────────────────────────
+
+	private function checkout_tab() {
+		self::form_start(
+			__( 'Checkout', 'handypay-payments' ),
+			__( 'What happens before and after a customer pays with one of your buttons.', 'handypay-payments' ),
+			array( 'success_page_id', 'cancel_page_id', 'default_currency', 'show_powered_by' )
+		);
+		echo '<div class="hpu-card__body hpu-formgrid">';
+		foreach ( array(
+			'success_page_id' => array( __( 'Page after paying', 'handypay-payments' ), __( 'For example a page that says thank you.', 'handypay-payments' ) ),
+			'cancel_page_id'  => array( __( 'Page after cancelling', 'handypay-payments' ), __( 'Shown when a customer goes back without paying.', 'handypay-payments' ) ),
+		) as $key => $words ) {
+			echo '<div class="hpu-field"><label for="hp-' . esc_attr( $key ) . '">' . esc_html( $words[0] ) . '</label>';
+			$this->field_page( array( 'key' => $key ) );
+			echo '<p class="hpu-help">' . esc_html( $words[1] ) . '</p></div>';
+		}
+		echo Handypay_UI::field(
+			'hp-default_currency',
+			__( 'Default currency', 'handypay-payments' ),
+			Handypay_UI::select( array( 'id' => 'hp-default_currency', 'name' => self::name( 'default_currency' ), 'aria-describedby' => 'hp-default_currency-help' ), self::currencies(), self::default_currency() ),
+			__( 'Buttons without a currency of their own charge in this one. If you change it, check the prices on your pages.', 'handypay-payments' ),
+			'is-wide'
+		) . '<div class="is-wide">' . Handypay_UI::checkbox(
+			array( 'name' => self::name( 'show_powered_by' ), 'checked' => (bool) self::get( 'show_powered_by', 0 ) ),
+			__( 'Show "Secure checkout powered by HandyPay" on payment pages', 'handypay-payments' ),
+			__( 'A small line under the button. Off unless you turn it on.', 'handypay-payments' )
+		) . '</div></div>';
+		self::form_end();
+	}
+
+	/** Menu of the site's pages. */
+	public function field_page( $args ) {
+		$menu = wp_dropdown_pages(
+			array(
+				'echo'              => 0,
+				'id'                => 'hp-' . esc_attr( $args['key'] ),
+				'class'             => 'hpu-input',
+				'name'              => esc_attr( self::name( $args['key'] ) ),
+				'selected'          => (int) self::get( $args['key'], 0 ),
+				'show_option_none'  => esc_html__( 'Home page', 'handypay-payments' ),
+				'option_none_value' => 0,
+			)
+		);
+		// wp_kses_post() would strip the whole menu, so allow exactly what wp_dropdown_pages() builds.
+		echo $menu ? wp_kses(
+			$menu,
+			array(
+				'select' => array( 'name' => true, 'id' => true, 'class' => true ),
+				'option' => array( 'value' => true, 'selected' => true, 'class' => true ),
+			)
+		) : '<p class="hpu-muted">' . esc_html__( 'This site has no published pages yet, so customers return to the home page.', 'handypay-payments' ) . '</p>';
+	}
+
+	// ── Button look ─────────────────────────────────────────────────────────
+
+	private function button_tab() {
+		$sizes   = array(
+			'button_padding_y' => array( __( 'Space above and below', 'handypay-payments' ), 0, 40 ),
+			'button_padding_x' => array( __( 'Space left and right', 'handypay-payments' ), 0, 80 ),
+			'button_font_size' => array( __( 'Text size', 'handypay-payments' ), 10, 28 ),
+			'button_radius'    => array( __( 'Round corners', 'handypay-payments' ), 0, 40 ),
+		);
+		$presets = array( 'sm' => __( 'Small', 'handypay-payments' ), 'md' => __( 'Medium', 'handypay-payments' ), 'lg' => __( 'Large', 'handypay-payments' ) );
+
+		self::form_start(
+			__( 'Button look', 'handypay-payments' ),
+			__( 'For every pay button on this site. A button can still have colours of its own.', 'handypay-payments' ),
+			array_merge( array( 'button_text', 'button_bg', 'button_text_color', 'button_hover_bg', 'button_font_weight', 'button_font_family' ), array_keys( $sizes ) )
+		);
+		echo self::button_preview() . '<div class="hpu-card__body hpu-formgrid"><div class="is-wide">' . self::button_text_field() . '</div>'
+			. self::color_field( 'button_bg', __( 'Button colour', 'handypay-payments' ) )
+			. self::color_field( 'button_text_color', __( 'Text colour', 'handypay-payments' ) )
+			. self::color_field( 'button_hover_bg', __( 'Colour when pointed at', 'handypay-payments' ), __( 'A little darker than the button colour works best.', 'handypay-payments' ) )
+			. '<div class="hpu-field" role="group" aria-labelledby="hp-size"><span class="hpu-label" id="hp-size">' . esc_html__( 'Size', 'handypay-payments' ) . '</span><div class="hpu-actions">';
+		foreach ( self::size_presets() as $key => $size ) {
+			$values = array( 'button_padding_y' => $size['padding_y'], 'button_padding_x' => $size['padding_x'], 'button_font_size' => $size['font_size'], 'button_radius' => $size['radius'] );
+			echo Handypay_UI::button( $presets[ $key ], array( 'data-hp-preset' => wp_json_encode( $values ), 'aria-pressed' => 'false' ) );
+		}
+		echo '</div><p class="hpu-help">' . esc_html__( 'Fills in the exact sizes below.', 'handypay-payments' ) . '</p></div>'
+			. '<details class="hpu-details is-wide"><summary>' . esc_html__( 'Exact sizes', 'handypay-payments' ) . '</summary><div class="hpu-formgrid">';
+		foreach ( $sizes as $key => $size ) {
+			echo self::text_field( $key, $size[0], __( 'Pixels', 'handypay-payments' ), array( 'type' => 'number', 'min' => $size[1], 'max' => $size[2], 'step' => 1, 'required' => true, 'data-hp-look' => $key ) );
+		}
+		echo '</div></details>' . Handypay_UI::field( 'hp-button_font_family', __( 'Font', 'handypay-payments' ), self::font_menu(), sprintf( /* translators: %s: link to the Fonts tab */ __( 'Your own fonts are added under %s.', 'handypay-payments' ), '<a class="hpu-link" href="' . esc_url( self::tab_url( 'fonts' ) ) . '">' . esc_html__( 'Fonts', 'handypay-payments' ) . '</a>' ) )
+			. Handypay_UI::field(
+				'hp-button_font_weight',
+				__( 'Thickness', 'handypay-payments' ),
+				Handypay_UI::select(
+					array( 'id' => 'hp-button_font_weight', 'name' => self::name( 'button_font_weight' ), 'data-hp-look' => 'button_font_weight' ),
+					array( 400 => __( 'Regular', 'handypay-payments' ), 500 => __( 'Medium', 'handypay-payments' ), 600 => __( 'Semibold', 'handypay-payments' ), 700 => __( 'Bold', 'handypay-payments' ), 800 => __( 'Extra bold', 'handypay-payments' ) ),
+					(string) self::get( 'button_font_weight', 600 )
+				)
+			) . '</div>';
+		self::form_end();
+	}
+
+	/** Every font, grouped; each option carries what the preview needs to show it. */
+	private static function font_menu() {
+		$groups = array();
+		foreach ( Handypay_Fonts::all_choices() as $font ) {
+			$look = Handypay_Fonts::resolve( $font['id'] );
+			$groups[ $font['group'] ] = ( $groups[ $font['group'] ] ?? '' ) . '<option' . Handypay_UI::attrs(
+				array(
+					'value'           => $font['id'],
+					'selected'        => (string) self::get( 'button_font_family', 'inter' ) === (string) $font['id'],
+					'data-family'     => $look['family'],
+					'data-stylesheet' => (string) $look['stylesheet'],
+				)
+			) . '>' . esc_html( $font['label'] ) . '</option>';
+		}
+		$html = '<select class="hpu-input" id="hp-button_font_family" name="' . esc_attr( self::name( 'button_font_family' ) ) . '" data-hp-look="button_font_family" aria-describedby="hp-button_font_family-help">';
+		foreach ( $groups as $name => $options ) {
+			$html .= '<optgroup label="' . esc_attr( $name ) . '">' . $options . '</optgroup>';
+		}
+		return $html . '</select>';
+	}
+
+	// ── Advanced ────────────────────────────────────────────────────────────
+
+	private function advanced_tab( array $typed ) {
+		self::form_start(
+			__( 'Technical settings', 'handypay-payments' ),
+			__( 'HandyPay fills these in by itself. Change them only if HandyPay support asks you to.', 'handypay-payments' ),
+			array( 'api_base', 'webhook_secret', 'test_webhook_secret' )
+		);
+		$errors = array_column( get_settings_errors( self::OPTION_NAME ), 'message', 'code' );
+		$attrs  = array( 'type' => 'url', 'placeholder' => HANDYPAY_API_BASE_DEFAULT ) + ( isset( $typed['api_base'] ) ? array( 'value' => $typed['api_base'] ) : array() );
+		echo '<div class="hpu-card__body hpu-formgrid"><div class="is-wide">'
+			. self::text_field( 'api_base', __( 'API address', 'handypay-payments' ), __( 'Where this site reaches HandyPay. Only official HandyPay addresses are accepted.', 'handypay-payments' ), $attrs, $errors['handypay_api_base'] ?? '' ) . '</div>'
+			. self::secret_field( 'webhook_secret', __( 'Signing secret, live', 'handypay-payments' ), __( 'Proves that a confirmation really comes from HandyPay.', 'handypay-payments' ) )
+			. self::secret_field( 'test_webhook_secret', __( 'Signing secret, test', 'handypay-payments' ), __( 'The same for test payments.', 'handypay-payments' ) ) . '</div>';
+		self::form_end();
+
+		$example = '[handypay_pay amount="50.00" currency="USD" description="Consulting hour" button_text="Pay now"]';
+		$parts   = array(
+			'amount'         => __( 'The price, for example 50.00. Needed unless you use link.', 'handypay-payments' ),
+			'currency'       => __( 'Three letters, for example JMD. Without it, the default currency is charged.', 'handypay-payments' ),
+			'description'    => __( 'What the customer pays for. They see it at checkout.', 'handypay-payments' ),
+			'button_text'    => __( 'Text on this button, instead of the usual one.', 'handypay-payments' ),
+			'quantity'       => __( 'How many. 1 when left out.', 'handypay-payments' ),
+			'customer_email' => __( 'Fills in the email address at checkout.', 'handypay-payments' ),
+			'link'           => __( 'The short name of a saved payment button. It brings its own price and look.', 'handypay-payments' ),
+		);
+		echo '<section class="hpu-card"><div class="hpu-card__head"><div><h2>' . esc_html__( 'Pay button as a shortcode', 'handypay-payments' ) . '</h2><p class="hpu-card__sub">' . esc_html__( 'Paste this into any page or post. In the block editor you can also add the HandyPay block.', 'handypay-payments' ) . '</p></div>'
+			. Handypay_UI::button( __( 'Copy', 'handypay-payments' ), array( 'size' => 'sm', 'icon' => 'copy', 'data-hpu-copy' => $example ) ) . '</div><div class="hpu-card__body hpu-stack"><code class="hpu-mono">' . esc_html( $example ) . '</code><dl class="hpu-facts hpu-facts--text">';
+		foreach ( $parts as $name => $text ) {
+			echo '<dt><code class="hpu-mono">' . esc_html( $name ) . '</code></dt><dd>' . esc_html( $text ) . '</dd>';
+		}
+		echo '</dl></div></section>';
+	}
+	// phpcs:enable
 }

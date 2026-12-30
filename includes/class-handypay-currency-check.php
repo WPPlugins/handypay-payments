@@ -192,7 +192,7 @@ class Handypay_Currency_Check {
 			/* translators: %d: number of pages */
 			echo esc_html( sprintf( __( 'And %d more.', 'handypay-payments' ), count( $left ) - 20 ) ) . ' ';
 		}
-		echo '<a href="' . esc_url( admin_url( 'admin.php?page=' . Handypay_Settings::MENU_SLUG ) ) . '">' . esc_html__( 'Change the default currency', 'handypay-payments' ) . '</a> · ';
+		echo '<a href="' . esc_url( Handypay_Settings::tab_url( 'checkout' ) ) . '">' . esc_html__( 'Change the default currency', 'handypay-payments' ) . '</a> · ';
 		echo '<a href="' . esc_url( Handypay_Settings::dismiss_url( 'currency' ) ) . '">' . esc_html__( 'I have checked them, dismiss', 'handypay-payments' ) . '</a></p></div>';
 	}
 }

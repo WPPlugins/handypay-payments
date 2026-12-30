@@ -1,155 +1,101 @@
 /**
- * Floating Feedback widget — open/close, character counter, and submission to
- * the HandyPay support API via the plugin's admin-ajax relay.
+ * Feedback panel: sends the message to HandyPay through admin-ajax. Opening and
+ * closing is done by handypay-ui.js (data-hpu-open, data-hpu-close).
  */
 ( function () {
 	'use strict';
-
 	var cfg = window.HandypayFeedback || {};
-	var root = document.getElementById( 'hpfb-root' );
-	if ( ! root ) {
-		return;
-	}
+	var get = function ( id ) { return document.getElementById( 'hpfb-' + id ); };
+	var panel = get( 'panel' );
+	if ( ! panel ) { return; }
 
-	var trigger = document.getElementById( 'hpfb-trigger' );
-	var panel   = document.getElementById( 'hpfb-panel' );
-	var closeBt = document.getElementById( 'hpfb-close' );
-	var form    = document.getElementById( 'hpfb-form' );
-	var success = document.getElementById( 'hpfb-success' );
-	var message = document.getElementById( 'hpfb-message' );
-	var count   = document.getElementById( 'hpfb-count' );
-	var errorEl = document.getElementById( 'hpfb-error' );
-	var submit  = document.getElementById( 'hpfb-submit' );
-	var refEl   = document.getElementById( 'hpfb-ref' );
-
-	// One idempotency key per attempt: retries of the same submit reuse it,
-	// a fresh message gets a fresh key.
+	var form = get( 'form' ), success = get( 'success' ), message = get( 'message' ), error = get( 'error' ), submit = get( 'submit' );
+	// One key per message: trying the same one again files one case, not two.
 	var idem = '';
-	function newIdem() {
-		if ( window.crypto && window.crypto.randomUUID ) {
-			return window.crypto.randomUUID();
-		}
-		return 'wpfb-' + Date.now() + '-' + Math.random().toString( 36 ).slice( 2 );
-	}
 
-	function setOpen( open ) {
-		panel.hidden = ! open;
-		trigger.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
-		if ( open ) {
-			message.focus();
-		}
-	}
-
-	function showError( text, withMailto ) {
-		errorEl.textContent = text;
-		if ( withMailto && cfg.mailto ) {
-			errorEl.appendChild( document.createTextNode( ' ' ) );
-			var a = document.createElement( 'a' );
+	function fail( text, withMail ) {
+		error.textContent = text + ( withMail && cfg.mailto ? ' ' : '' );
+		if ( withMail && cfg.mailto ) {
+			var a = error.appendChild( document.createElement( 'a' ) );
 			a.href = 'mailto:' + cfg.mailto;
 			a.textContent = cfg.mailto;
-			errorEl.appendChild( a );
 		}
-		errorEl.hidden = false;
+		error.hidden = false;
+		message.setAttribute( 'aria-invalid', 'true' );
 	}
 
-	function clearError() {
-		errorEl.hidden = true;
-		errorEl.textContent = '';
+	function clear() {
+		error.hidden = true;
+		error.textContent = '';
+		message.removeAttribute( 'aria-invalid' );
 	}
 
-	function resetForm() {
+	function done( sent ) {
+		form.hidden = sent;
+		success.hidden = ! sent;
+		if ( sent ) { success.focus(); }
+	}
+
+	function again() {
 		form.reset();
-		clearError();
-		count.textContent = '0/4000';
+		clear();
 		idem = '';
-		form.hidden = false;
-		success.hidden = true;
+		done( false );
 	}
 
-	trigger.addEventListener( 'click', function () {
-		setOpen( panel.hidden );
-	} );
-	closeBt.addEventListener( 'click', function () {
-		setOpen( false );
-	} );
-	document.addEventListener( 'keydown', function ( e ) {
-		if ( 'Escape' === e.key && ! panel.hidden ) {
-			setOpen( false );
-		}
-	} );
+	get( 'again' ).addEventListener( 'click', function () { again(); message.focus(); } );
+	panel.addEventListener( 'close', function () { if ( ! success.hidden ) { again(); } } ); // a message not sent yet stays
 
-	message.addEventListener( 'input', function () {
-		count.textContent = message.value.length + '/4000';
-	} );
+	function busy( on ) {
+		submit.disabled = on;
+		submit.classList.toggle( 'is-busy', on );
+	}
 
-	document.getElementById( 'hpfb-again' ).addEventListener( 'click', resetForm );
-	document.getElementById( 'hpfb-done' ).addEventListener( 'click', function () {
-		resetForm();
-		setOpen( false );
-	} );
-
-	form.addEventListener( 'submit', function ( e ) {
-		e.preventDefault();
-		clearError();
-
+	form.addEventListener( 'submit', function ( ev ) {
+		ev.preventDefault();
+		clear();
 		var text = message.value.trim();
 		if ( text.length < 10 ) {
-			showError( cfg.i18n.tooShort, false );
+			fail( cfg.i18n.tooShort );
+			message.focus();
 			return;
 		}
-		if ( ! idem ) {
-			idem = newIdem();
-		}
-
-		submit.disabled = true;
-		submit.textContent = cfg.i18n.sending;
-
-		var params = new URLSearchParams();
-		params.set( 'action', cfg.action );
-		params.set( 'nonce', cfg.nonce );
-		params.set( 'type', document.getElementById( 'hpfb-type' ).value );
-		params.set( 'message', text );
-		params.set( 'email', document.getElementById( 'hpfb-email' ).value );
-		params.set( 'website', document.getElementById( 'hpfb-website' ).value );
-		params.set( 'screen', new URLSearchParams( window.location.search ).get( 'page' ) || '' );
-		params.set( 'viewport', window.innerWidth + 'x' + window.innerHeight );
-		params.set( 'locale', navigator.language || '' );
-		params.set( 'idem', idem );
+		idem = idem || ( window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : 'wpfb-' + Date.now() + '-' + Math.random().toString( 36 ).slice( 2 ) );
+		busy( true );
 
 		fetch( cfg.ajaxUrl, {
 			method: 'POST',
 			credentials: 'same-origin',
-			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-			body: params.toString()
+			body: new URLSearchParams( {
+				action: cfg.action,
+				nonce: cfg.nonce,
+				type: get( 'type' ).value,
+				message: text,
+				email: get( 'email' ).value,
+				website: get( 'website' ).value,
+				screen: new URLSearchParams( window.location.search ).get( 'page' ) || '',
+				viewport: window.innerWidth + 'x' + window.innerHeight,
+				locale: navigator.language || '',
+				idem: idem
+			} )
 		} ).then( function ( res ) {
-			return res.json().catch( function () {
-				return {};
-			} ).then( function ( body ) {
-				return { status: res.status, body: body };
+			return res.json().catch( function () { return {}; } ).then( function ( body ) {
+				var data = ( body && body.data ) || {};
+				if ( body && body.success ) {
+					idem = '';
+					get( 'ref' ).textContent = data.caseId || '';
+					get( 'case' ).hidden = ! data.caseId;
+					done( true );
+				} else if ( 429 === res.status || 'rate_limited' === data.code ) {
+					fail( cfg.i18n.rateLimited );
+				} else {
+					fail( data.message || cfg.i18n.generic, ! data.message );
+				}
 			} );
-		} ).then( function ( r ) {
-			if ( r.body && r.body.success ) {
-				idem = '';
-				form.hidden = true;
-				success.hidden = false;
-				refEl.textContent = r.body.data && r.body.data.caseId ? r.body.data.caseId : '';
-				return;
-			}
-			if ( 429 === r.status || ( r.body && r.body.data && 'rate_limited' === r.body.data.code ) ) {
-				showError( cfg.i18n.rateLimited, false );
-				return;
-			}
-			var detail = r.body && r.body.data && r.body.data.message ? r.body.data.message : '';
-			showError( detail || cfg.i18n.generic, ! detail );
 		} ).catch( function () {
-			showError( cfg.i18n.generic, true );
-		} ).finally( function () {
-			submit.disabled = false;
-			submit.textContent = cfg.i18n.send;
-		} );
+			fail( cfg.i18n.generic, true );
+		} ).finally( function () { busy( false ); } );
 	} );
 
-	if ( cfg.autoOpen ) {
-		setOpen( true );
-	}
+	if ( cfg.autoOpen ) { panel.showModal(); }
 } )();

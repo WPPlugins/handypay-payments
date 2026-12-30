@@ -140,11 +140,12 @@
 						} )
 					)
 				),
-				e( SSR, {
+				// Not clickable here: a click selects the block instead of opening the payment page.
+				e( components.Disabled, {}, e( SSR, {
 					block: 'handypay/pay-button',
 					attributes: a,
 					httpMethod: 'POST'
-				} ),
+				} ) ),
 				charges ? e( 'p', { style: { margin: '6px 0 0', fontSize: '12px', opacity: 0.75 } }, charges ) : null
 			);
 		},

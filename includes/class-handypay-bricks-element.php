@@ -127,7 +127,7 @@ class Handypay_Bricks_Element extends \Bricks\Element {
 		$opts = array();
 		if ( class_exists( 'Handypay_Fonts' ) ) {
 			foreach ( Handypay_Fonts::all_choices() as $f ) {
-				$opts[ $f['id'] ] = $f['label'] . ' — ' . $f['group'];
+				$opts[ $f['id'] ] = $f['label'] . ' (' . $f['group'] . ')';
 			}
 		}
 		return $opts;

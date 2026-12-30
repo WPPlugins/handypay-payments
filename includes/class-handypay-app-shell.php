@@ -1,9 +1,7 @@
 <?php
 /**
- * Full-screen admin "app shell" for the HandyPay (Payments) plugin: a
- * secondary sidebar + canvas that takes over wp-admin on HandyPay screens, so
- * it matches the merchant portal / Bookings plugin look. Injected via hooks —
- * no per-page edits.
+ * Frame around every HandyPay admin screen: sidebar, header bar, test mode
+ * strip and notices, laid out like the merchant portal.
  *
  * @package Handypay
  */
@@ -14,194 +12,319 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Handypay_App_Shell {
 
+	const FLASH = 'handypay_app_flash_';
+
+	/** When this person last opened Payments on this site (UTC), for the number in the sidebar. */
+	const SEEN_META = 'handypay_payments_seen';
+
 	public function __construct() {
 		add_filter( 'admin_body_class', array( $this, 'body_class' ) );
-		add_action( 'in_admin_header', array( $this, 'app_nav' ) );
-		add_action( 'admin_enqueue_scripts', array( $this, 'assets' ) );
+		// Last, so a snippet that clears all notices there cannot take our bar and menu with it.
+		add_action( 'in_admin_header', array( $this, 'frame' ), PHP_INT_MAX );
+		add_action( 'admin_enqueue_scripts', array( $this, 'assets' ), 5 );
 	}
+
+	// ── Which screens ───────────────────────────────────────────────────────
 
 	/**
-	 * True on Payments screens. Their screen IDs contain "handypay" but never
-	 * "hpb" — which is what every Bookings screen contains — so this stays
-	 * exclusive and the two shells never collide.
+	 * Pages drawn inside the frame. Add-ons name theirs through the filter; a
+	 * screen that is not listed stays an ordinary WordPress page.
 	 */
-	private function is_app_screen() {
-		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		if ( ! $screen ) {
-			return false;
-		}
-		$id = (string) $screen->id;
-		// Payments screen IDs contain "handypay" (the menu slug); Bookings use "hpb".
-		return strpos( $id, 'handypay' ) !== false && strpos( $id, 'hpb' ) === false;
-	}
-
-	public function assets( $hook ) {
-		if ( ! $this->is_app_screen() ) {
-			return;
-		}
-		wp_enqueue_style( 'handypay-app', HANDYPAY_PLUGIN_URL . 'assets/css/handypay-app.css', array(), HANDYPAY_VERSION );
-
-		wp_enqueue_script( 'handypay-app', HANDYPAY_PLUGIN_URL . 'assets/js/handypay-app.js', array(), HANDYPAY_VERSION, true );
-		$flash = get_transient( 'handypay_app_flash_' . get_current_user_id() );
-		if ( $flash ) {
-			delete_transient( 'handypay_app_flash_' . get_current_user_id() );
-		}
-		wp_localize_script(
-			'handypay-app',
-			'HandypayApp',
+	private static function screens() {
+		return (array) apply_filters(
+			'handypay_app_screens',
 			array(
-				'i18n'  => array(
-					'confirm'      => __( 'Confirm', 'handypay-payments'),
-					'cancel'       => __( 'Cancel', 'handypay-payments'),
-					'confirmTitle' => __( 'Are you sure?', 'handypay-payments'),
-				),
-				'flash' => $flash ? $flash : null,
+				'handypay', 'handypay-payments', 'handypay-customers', 'handypay-subscribers', 'handypay-disputes',
+				'handypay-links', 'handypay-reports', 'handypay-plan', 'handypay-addons', 'handypay-settings',
+				'handypay-fonts', 'handypay-setup', 'handypay-pro-branding', 'handypay-wc-subscriptions',
 			)
 		);
-
-		// Sidebar collapse toggle + tooltips + mobile off-canvas drawer.
-		$expand_label = wp_json_encode( __( 'Expand sidebar', 'handypay-payments' ) );
-		$nav_js = '(function(){var B=document.body,K="handypayNavCollapsed";function tips(on){document.querySelectorAll("#handypay-appnav .handypay-appnav__item").forEach(function(a){var s=a.querySelector("span");if(on&&s){a.title=s.textContent.trim();}else{a.removeAttribute("title");}});var cb=document.querySelector(".handypay-appnav__collapse");if(cb){if(on){cb.title=' . $expand_label . ';}else{cb.removeAttribute("title");}}}try{if(localStorage.getItem(K)==="1")B.classList.add("handypay-nav-collapsed");}catch(e){}tips(B.classList.contains("handypay-nav-collapsed"));var b=document.querySelector(".handypay-appnav__collapse");if(b)b.addEventListener("click",function(){var c=B.classList.toggle("handypay-nav-collapsed");try{localStorage.setItem(K,c?"1":"0");}catch(e){}tips(c);});'
-			// Mobile drawer: hamburger opens, scrim/Escape closes.
-			. 'var mb=document.querySelector(".handypay-mobilebar__menu"),sc=document.querySelector(".handypay-scrim");function setOpen(o){B.classList.toggle("handypay-nav-open",o);if(mb)mb.setAttribute("aria-expanded",o?"true":"false");}if(mb)mb.addEventListener("click",function(){setOpen(!B.classList.contains("handypay-nav-open"));});if(sc)sc.addEventListener("click",function(){setOpen(false);});document.addEventListener("keydown",function(e){if("Escape"===e.key)setOpen(false);});'
-			// Instant nav feedback: move the active state on click + run a top
-			// progress bar while the next admin page loads (cleared on bfcache restore).
-			. 'document.querySelectorAll("#handypay-appnav .handypay-appnav__item").forEach(function(a){a.addEventListener("click",function(e){if(e.metaKey||e.ctrlKey||e.shiftKey||1===e.button)return;var cur=document.querySelector("#handypay-appnav .handypay-appnav__item.is-active");if(cur&&cur!==a)cur.classList.remove("is-active");a.classList.add("is-active");B.classList.add("hp-navigating");});});window.addEventListener("pageshow",function(e){if(e.persisted)B.classList.remove("hp-navigating");});})();';
-		wp_add_inline_script( 'handypay-app', $nav_js );
 	}
 
-	/** Stash a one-shot toast shown on the next app-shell page load. Keyed per
-	 *  user so one admin's "Refunded $500" toast never renders for another. */
-	public static function flash( $message, $type = 'success' ) {
-		set_transient( 'handypay_app_flash_' . get_current_user_id(), array( 'message' => (string) $message, 'type' => (string) $type ), 30 );
+	public static function current_page() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which screen is open.
+		return isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
 	}
 
-	/** True on the first-run setup wizard — a distraction-free fullscreen page. */
-	private function is_wizard_screen() {
-		// phpcs:ignore WordPress.Security.NonceVerification
-		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
-		return 'handypay-setup' === $page;
+	/** The frame replaces the WordPress menu, so only people who can use its links get it. */
+	public static function is_app_screen() {
+		global $pagenow;
+		return 'admin.php' === $pagenow && current_user_can( 'manage_options' ) && in_array( self::current_page(), self::screens(), true );
+	}
+
+	private static function is_wizard() {
+		return 'handypay-setup' === self::current_page();
 	}
 
 	public function body_class( $classes ) {
-		if ( $this->is_app_screen() ) {
-			$classes .= ' handypay-app';
-			if ( $this->is_wizard_screen() ) {
-				// Fullscreen wizard: no sidebar, no exit button, centered canvas.
-				$classes .= ' handypay-wizard-full';
-			}
+		if ( self::is_app_screen() ) {
+			$classes .= ' handypay-app hpu-app' . ( self::is_wizard() ? ' hpu-wizard' : '' );
 		}
 		return $classes;
 	}
 
-	public function app_nav() {
-		if ( ! $this->is_app_screen() || ! current_user_can( 'manage_options' ) ) {
+	public function assets() {
+		if ( ! self::is_app_screen() ) {
 			return;
 		}
-		// Focused-app view: suppress other plugins' admin notices here.
+		wp_enqueue_style( 'handypay-ui', HANDYPAY_PLUGIN_URL . 'assets/css/handypay-ui.css', array(), HANDYPAY_VERSION );
+		wp_enqueue_script( 'handypay-ui', HANDYPAY_PLUGIN_URL . 'assets/js/handypay-ui.js', array(), HANDYPAY_VERSION, true );
+		$flash = get_transient( self::FLASH . get_current_user_id() );
+		if ( $flash ) {
+			delete_transient( self::FLASH . get_current_user_id() );
+		}
+		wp_localize_script(
+			'handypay-ui',
+			'HandypayApp',
+			array(
+				'i18n'  => array(
+					'confirm'      => __( 'Confirm', 'handypay-payments' ),
+					'cancel'       => __( 'Cancel', 'handypay-payments' ),
+					'close'        => __( 'Close', 'handypay-payments' ),
+					'copied'       => __( 'Copied', 'handypay-payments' ),
+					'confirmTitle' => __( 'Are you sure?', 'handypay-payments' ),
+				),
+				'flash' => $flash ? $flash : null,
+			)
+		);
+	}
+
+	/**
+	 * Message shown as a toast on the next HandyPay screen this person opens.
+	 * Kept per user, so one admin's "Refunded $500" never shows for another.
+	 */
+	public static function flash( $message, $type = 'success' ) {
+		set_transient( self::FLASH . get_current_user_id(), array( 'message' => (string) $message, 'type' => (string) $type ), 60 );
+	}
+
+	// ── Frame ───────────────────────────────────────────────────────────────
+
+	/** Printed before the page. Sidebar now; the bar goes to the top of the page panel. */
+	public function frame() {
+		if ( ! self::is_app_screen() ) {
+			return;
+		}
+		// Other plugins' notices stay out of here; ours follow in panel_top().
 		remove_all_actions( 'admin_notices' );
 		remove_all_actions( 'all_admin_notices' );
-
-		// Re-render OUR OWN safety-critical notices, since the strip above would
-		// otherwise hide them exactly where they matter most: suspended account,
-		// API base pointing off-platform, secrets stored unencrypted, a missing
-		// webhook registration, test mode, and changes the plugin made or needs
-		// checked. Wrapped so they sit in the app canvas.
-		if ( class_exists( 'Handypay_Settings' ) ) {
-			ob_start();
-			Handypay_Settings::maybe_render_suspended_notice();
-			Handypay_Settings::maybe_warn_api_base_changed();
-			Handypay_Settings::maybe_render_crypto_notice();
-			Handypay_Settings::maybe_render_test_mode_banner();
-			Handypay_Settings::maybe_render_webhook_missing_notice();
-			Handypay_Settings::maybe_render_flagged_notices();
-			Handypay_Currency_Check::maybe_render_notice();
-			$shell_notices = trim( (string) ob_get_clean() );
-			// WordPress moves every notice on the page to just after this marker.
-			// Without it they land inside the page title's row and squash it.
-			echo '<div class="handypay-shell-notice"><hr class="wp-header-end">' . $shell_notices . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built exclusively from our own escaped notice renderers.
+		add_action( 'all_admin_notices', array( $this, 'panel_top' ) );
+		if ( ! self::is_wizard() ) {
+			$this->sidebar();
 		}
+	}
 
-		// The setup wizard is a distraction-free fullscreen page (LatePoint-style):
-		// it draws its own top bar + Skip link, so no sidebar / exit button here.
-		if ( $this->is_wizard_screen() ) {
-			return;
-		}
-
-		// phpcs:ignore WordPress.Security.NonceVerification
-		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : 'handypay';
-		$logo = HANDYPAY_PLUGIN_URL . 'assets/img/logo-mark.svg';
-
-		$groups = array(
-			__( 'Main', 'handypay-payments')    => array(
-				array( 'handypay',          __( 'Dashboard', 'handypay-payments'), 'squares-four' ),
-				array( 'handypay-payments', __( 'Payments', 'handypay-payments'),  'receipt' ),
-				array( 'handypay-links',    __( 'Buttons', 'handypay-payments'),   'cursor-click' ),
+	/**
+	 * Sidebar groups. Payments and disputes carry a number when something new
+	 * is waiting, like the portal's.
+	 *
+	 * @return array<string,array{label:string,icon:string,items:array<string,string>}>
+	 */
+	private function menu() {
+		$menu = array(
+			'main'    => array(
+				'label' => __( 'Main', 'handypay-payments' ),
+				'icon'  => 'home',
+				'items' => array(
+					'handypay'             => __( 'Overview', 'handypay-payments' ),
+					'handypay-payments'    => __( 'Payments', 'handypay-payments' ),
+					'handypay-customers'   => __( 'Customers', 'handypay-payments' ),
+					'handypay-subscribers' => __( 'Subscribers', 'handypay-payments' ),
+					'handypay-disputes'    => __( 'Disputes', 'handypay-payments' ),
+				),
 			),
-			__( 'Account', 'handypay-payments') => array(
-				array( 'handypay-plan', __( 'Plan & Branding', 'handypay-payments'), 'sparkle' ),
+			'tools'   => array(
+				'label' => __( 'Tools', 'handypay-payments' ),
+				'icon'  => 'tools',
+				'items' => array(
+					'handypay-links'   => __( 'Payment buttons', 'handypay-payments' ),
+					'handypay-reports' => __( 'Reports', 'handypay-payments' ),
+				),
+			),
+			'account' => array(
+				'label' => __( 'Account', 'handypay-payments' ),
+				'icon'  => 'plan',
+				'items' => array(
+					'handypay-plan'   => __( 'Plan', 'handypay-payments' ),
+					'handypay-addons' => __( 'Add-ons', 'handypay-payments' ),
+				),
 			),
 		);
-		$bookings_active = class_exists( 'Hpb_Plugin' ) || class_exists( 'Hpb_Admin' );
+		if ( class_exists( 'Handypay_WC_Admin' ) ) {
+			$menu['tools']['items']['handypay-wc-subscriptions'] = __( 'Store subscriptions', 'handypay-payments' );
+		}
+		if ( class_exists( 'Hpb_Plugin' ) || class_exists( 'Hpb_Admin' ) ) {
+			$menu['tools']['items']['hpb'] = __( 'Bookings', 'handypay-payments' );
+		}
+		/**
+		 * Sidebar of the HandyPay screens.
+		 *
+		 * @param array $menu Group => label, icon (see Handypay_UI::icon()), items (page slug => label).
+		 */
+		return (array) apply_filters( 'handypay_app_menu', $menu );
+	}
+
+	/** Page that is lit up. Screens without an entry of their own belong to another one. */
+	private static function active_page() {
+		$parents = array( 'handypay-fonts' => 'handypay-settings' );
+		return $parents[ self::current_page() ] ?? self::current_page();
+	}
+
+	/** Numbers beside the entries: page slug => how many are new. */
+	private static function counts() {
+		$user = get_current_user_id();
+		$seen = (string) get_user_option( self::SEEN_META, $user );
+		if ( '' === $seen || 'handypay-payments' === self::current_page() ) {
+			update_user_option( $user, self::SEEN_META, current_time( 'mysql', true ) );
+			$new = 0;
+		} else {
+			$new = Handypay_Payments::count_paid_since( $seen );
+		}
+		return array( 'handypay-payments' => $new, 'handypay-disputes' => Handypay_Payments::count_open_disputes() );
+	}
+
+	private static function count_badge( $count, $class = '' ) {
+		if ( $count < 1 ) {
+			return '';
+		}
+		/* translators: %s: number of new entries */
+		$words = sprintf( _n( '%s new', '%s new', $count, 'handypay-payments' ), number_format_i18n( $count ) );
+		return '<span class="hpu-nav__count ' . esc_attr( $class ) . '" title="' . esc_attr( $words ) . '"><span aria-hidden="true">' . ( $count > 99 ? '99+' : (int) $count ) . '</span><span class="hpu-sr">' . esc_html( $words ) . '</span></span>';
+	}
+
+	/** One entry at the foot of the sidebar or in one of its menus. */
+	private static function entry( $label, $url, $mark, $new_tab = false, $current = false ) {
+		return '<a class="hpu-nav__item" href="' . esc_url( $url ) . '"' . ( $current ? ' aria-current="page"' : '' ) . ( $new_tab ? ' target="_blank" rel="noopener"' : '' ) . '>' . $mark . '<span>' . esc_html( $label ) . '</span>'
+			. ( $new_tab ? '<span class="hpu-sr"> ' . esc_html__( '(opens in a new tab)', 'handypay-payments' ) . '</span>' : '' ) . '</a>';
+	}
+
+	private function sidebar() {
+		$counts = self::counts();
+		$active = self::active_page();
+		$user   = wp_get_current_user();
+		$icon   = get_site_icon_url( 64 );
+		$status = Handypay_Service_Hub::known_status();
+		$words  = array( 'ok' => __( 'Everything is working', 'handypay-payments' ), 'degraded' => __( 'Problems reported', 'handypay-payments' ) );
+		// The choice of the last visit applies before anything is drawn, so nothing jumps.
+		wp_print_inline_script_tag( 'try{if("0"===localStorage.getItem("hpuNav"))document.body.classList.add("hpu-nav-hidden");}catch(e){}' );
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- icon(), entry() and count_badge() return escaped markup.
 		?>
-		<div class="handypay-mobilebar">
-			<button type="button" class="handypay-mobilebar__menu" aria-label="<?php esc_attr_e( 'Open menu', 'handypay-payments'); ?>" aria-controls="handypay-appnav" aria-expanded="false">
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-			</button>
-			<span class="handypay-mobilebar__brand">
-				<img src="<?php echo esc_url( $logo ); ?>" alt="" width="20" height="20" />
-				<img src="<?php echo esc_url( HANDYPAY_PLUGIN_URL . 'assets/img/logo-wordmark.svg' ); ?>" alt="HandyPay" class="hp-shell__wordmark">
-			</span>
-		</div>
-		<nav id="handypay-appnav" aria-label="<?php esc_attr_e( 'HandyPay', 'handypay-payments'); ?>">
-			<a class="handypay-appnav__brand" href="<?php echo esc_url( admin_url( 'admin.php?page=handypay' ) ); ?>">
-				<span class="handypay-appnav__mark"><img src="<?php echo esc_url( $logo ); ?>" alt="" width="20" height="20" /></span>
-				<span class="handypay-appnav__name"><?php esc_html_e( 'HandyPay', 'handypay-payments'); ?><small><?php esc_html_e( 'Payments', 'handypay-payments'); ?></small></span>
-			</a>
-			<div class="handypay-appnav__scroll">
-				<?php foreach ( $groups as $label => $items ) : ?>
-					<div class="handypay-appnav__group">
-						<div class="handypay-appnav__glabel"><?php echo esc_html( $label ); ?></div>
-						<ul class="handypay-appnav__list">
-							<?php foreach ( $items as $it ) : ?>
-								<li>
-									<a class="handypay-appnav__item<?php echo $page === $it[0] ? ' is-active' : ''; ?>" href="<?php echo esc_url( admin_url( 'admin.php?page=' . $it[0] ) ); ?>">
-										<?php Handypay_Icons::e( $it[2], 18 ); ?><span><?php echo esc_html( $it[1] ); ?></span>
-									</a>
-								</li>
+		<aside class="hpu-nav" id="hpu-nav">
+			<div class="hpu-nav__head">
+				<details class="hpu-menu">
+					<summary class="hpu-nav__shop">
+						<span class="hpu-nav__logo"><img src="<?php echo esc_url( $icon ? $icon : HANDYPAY_PLUGIN_URL . 'assets/img/logo-mark.svg' ); ?>" alt=""></span>
+						<span class="hpu-nav__name"><?php echo esc_html( get_bloginfo( 'name' ) ? get_bloginfo( 'name' ) : 'HandyPay' ); ?></span>
+						<?php echo Handypay_UI::icon( 'updown' ); ?>
+					</summary>
+					<div class="hpu-menu__pop">
+						<?php
+						echo self::entry( __( 'View your site', 'handypay-payments' ), home_url( '/' ), Handypay_UI::icon( 'store' ), true );
+						echo self::entry( __( 'HandyPay portal', 'handypay-payments' ), 'https://merchant.handypay.me/dashboard', Handypay_UI::icon( 'external' ), true );
+						echo self::entry( __( 'Back to WordPress', 'handypay-payments' ), admin_url(), Handypay_UI::icon( 'exit' ) );
+						?>
+					</div>
+				</details>
+			</div>
+			<nav class="hpu-nav__scroll" aria-label="<?php esc_attr_e( 'HandyPay', 'handypay-payments' ); ?>">
+				<?php foreach ( $this->menu() as $key => $group ) : ?>
+					<details class="hpu-nav__group" data-hpu-group="<?php echo esc_attr( $key ); ?>" open>
+						<summary>
+							<?php echo Handypay_UI::icon( $group['icon'] ); ?><span><?php echo esc_html( $group['label'] ); ?></span>
+							<?php echo self::count_badge( array_sum( array_intersect_key( $counts, $group['items'] ) ), 'is-sum' ) . Handypay_UI::icon( 'down', 12 ); ?>
+						</summary>
+						<ul>
+							<?php foreach ( $group['items'] as $page => $label ) : ?>
+								<li><a class="hpu-nav__item" href="<?php echo esc_url( admin_url( 'admin.php?page=' . $page ) ); ?>"<?php echo $page === $active ? ' aria-current="page"' : ''; ?>><span><?php echo esc_html( $label ); ?></span><?php echo self::count_badge( $counts[ $page ] ?? 0 ); ?></a></li>
 							<?php endforeach; ?>
 						</ul>
-					</div>
+					</details>
 				<?php endforeach; ?>
+			</nav>
+			<div class="hpu-nav__foot">
+				<?php
+				echo self::entry( __( 'Settings', 'handypay-payments' ), admin_url( 'admin.php?page=handypay-settings' ), Handypay_UI::icon( 'settings' ), false, 'handypay-settings' === $active );
+				echo self::entry( __( 'System status', 'handypay-payments' ), Handypay_Service_Hub::STATUS_PAGE_URL, '<span class="hpu-nav__status is-' . esc_attr( $status ) . '" title="' . esc_attr( $words[ $status ] ?? '' ) . '"></span>', true );
+				echo self::entry( __( 'Support', 'handypay-payments' ), 'mailto:' . Handypay_Service_Hub::SUPPORT_EMAIL, Handypay_UI::icon( 'support' ) );
+				?>
+				<details class="hpu-menu hpu-menu--up">
+					<summary class="hpu-nav__item hpu-nav__me">
+						<span class="hpu-nav__initials" aria-hidden="true"><?php echo esc_html( self::initials( $user->display_name ) ); ?></span>
+						<span><?php echo esc_html( $user->display_name ); ?></span><?php echo Handypay_UI::icon( 'down', 12 ); ?>
+					</summary>
+					<div class="hpu-menu__pop">
+						<?php
+						echo self::entry( __( 'Your WordPress profile', 'handypay-payments' ), admin_url( 'profile.php' ), Handypay_UI::icon( 'user' ) );
+						echo self::entry( __( 'Back to WordPress', 'handypay-payments' ), admin_url(), Handypay_UI::icon( 'exit' ) );
+						echo self::entry( __( 'Log out', 'handypay-payments' ), wp_logout_url(), Handypay_UI::icon( 'logout' ) );
+						?>
+					</div>
+				</details>
 			</div>
-			<div class="handypay-appnav__foot">
-				<a class="handypay-appnav__item<?php echo 'handypay-settings' === $page ? ' is-active' : ''; ?>" href="<?php echo esc_url( admin_url( 'admin.php?page=handypay-settings' ) ); ?>">
-					<?php Handypay_Icons::e( 'gear-six', 18 ); ?><span><?php esc_html_e( 'Settings', 'handypay-payments'); ?></span>
-				</a>
-				<a class="handypay-appnav__item<?php echo 'handypay-addons' === $page ? ' is-active' : ''; ?>" href="<?php echo esc_url( admin_url( 'admin.php?page=handypay-addons' ) ); ?>">
-					<?php Handypay_Icons::e( 'storefront', 18 ); ?><span><?php esc_html_e( 'Add-ons', 'handypay-payments'); ?></span>
-				</a>
-				<?php if ( $bookings_active ) : ?>
-					<a class="handypay-appnav__item" href="<?php echo esc_url( admin_url( 'admin.php?page=hpb' ) ); ?>">
-						<?php Handypay_Icons::e( 'calendar-dots', 18 ); ?><span><?php esc_html_e( 'Bookings', 'handypay-payments'); ?></span>
-					</a>
-				<?php endif; ?>
-				<a class="handypay-appnav__item handypay-appnav__exit" href="<?php echo esc_url( admin_url( 'index.php' ) ); ?>">
-					<svg class="hp-i" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M21.469 6.825c.84 1.537 1.318 3.3 1.318 5.175 0 3.979-2.156 7.456-5.363 9.325l3.295-9.527c.615-1.54.82-2.771.82-3.864 0-.405-.026-.78-.07-1.11m-7.981.105c.647-.03 1.232-.105 1.232-.105.582-.075.514-.93-.067-.899 0 0-1.755.135-2.88.135-1.064 0-2.85-.15-2.85-.15-.585-.03-.661.855-.075.885 0 0 .54.061 1.125.09l1.68 4.605-2.37 7.08L5.354 6.9c.649-.03 1.234-.1 1.234-.1.585-.075.516-.93-.065-.896 0 0-1.746.138-2.874.138-.2 0-.438-.008-.69-.015C4.911 3.15 8.235 1.215 12 1.215c2.809 0 5.365 1.072 7.286 2.833-.046-.003-.091-.009-.141-.009-1.06 0-1.812.923-1.812 1.914 0 .89.513 1.643 1.06 2.531.411.72.89 1.643.89 2.977 0 .915-.354 1.994-.821 3.479l-1.075 3.585-3.9-11.61.001.014zM12 22.784c-1.059 0-2.081-.153-3.048-.437l3.237-9.406 3.315 9.087c.024.053.05.101.078.149-1.12.393-2.325.609-3.582.609M1.211 12c0-1.564.336-3.05.935-4.39L7.29 21.709C3.694 19.96 1.212 16.271 1.211 12M12 0C5.385 0 0 5.385 0 12s5.385 12 12 12 12-5.385 12-12S18.615 0 12 0"/></svg><span><?php esc_html_e( 'Exit to WordPress', 'handypay-payments'); ?></span>
-				</a>
-				<button type="button" class="handypay-appnav__collapse" aria-label="<?php esc_attr_e( 'Collapse sidebar', 'handypay-payments'); ?>">
-					<span class="handypay-appnav__chev" aria-hidden="true">&laquo;</span><span class="handypay-appnav__clabel"><?php esc_html_e( 'Collapse', 'handypay-payments'); ?></span>
-				</button>
-			</div>
-		</nav>
-		<div class="handypay-scrim" aria-hidden="true"></div>
-		<a class="handypay-fab-wp" href="<?php echo esc_url( admin_url( 'index.php' ) ); ?>" aria-label="<?php esc_attr_e( 'Exit to WordPress', 'handypay-payments'); ?>" title="<?php esc_attr_e( 'Exit to WordPress', 'handypay-payments'); ?>">
-			<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M21.469 6.825c.84 1.537 1.318 3.3 1.318 5.175 0 3.979-2.156 7.456-5.363 9.325l3.295-9.527c.615-1.54.82-2.771.82-3.864 0-.405-.026-.78-.07-1.11m-7.981.105c.647-.03 1.232-.105 1.232-.105.582-.075.514-.93-.067-.899 0 0-1.755.135-2.88.135-1.064 0-2.85-.15-2.85-.15-.585-.03-.661.855-.075.885 0 0 .54.061 1.125.09l1.68 4.605-2.37 7.08L5.354 6.9c.649-.03 1.234-.1 1.234-.1.585-.075.516-.93-.065-.896 0 0-1.746.138-2.874.138-.2 0-.438-.008-.69-.015C4.911 3.15 8.235 1.215 12 1.215c2.809 0 5.365 1.072 7.286 2.833-.046-.003-.091-.009-.141-.009-1.06 0-1.812.923-1.812 1.914 0 .89.513 1.643 1.06 2.531.411.72.89 1.643.89 2.977 0 .915-.354 1.994-.821 3.479l-1.075 3.585-3.9-11.61.001.014zM12 22.784c-1.059 0-2.081-.153-3.048-.437l3.237-9.406 3.315 9.087c.024.053.05.101.078.149-1.12.393-2.325.609-3.582.609M1.211 12c0-1.564.336-3.05.935-4.39L7.29 21.709C3.694 19.96 1.212 16.271 1.211 12M12 0C5.385 0 0 5.385 0 12s5.385 12 12 12 12-5.385 12-12S18.615 0 12 0"/></svg>
-		</a>
-		<a class="handypay-topexit" href="<?php echo esc_url( admin_url( 'index.php' ) ); ?>" aria-label="<?php esc_attr_e( 'Exit to WordPress', 'handypay-payments'); ?>" data-hp-tip="<?php esc_attr_e( 'Exit to WordPress', 'handypay-payments'); ?>">
-			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>
-		</a>
+		</aside>
+		<button type="button" class="hpu-scrim" tabindex="-1" aria-label="<?php esc_attr_e( 'Close menu', 'handypay-payments' ); ?>"></button>
 		<?php
-		// The sidebar collapse JS is enqueued in assets() (handypay-app), not inlined here.
+		// phpcs:enable
+	}
+
+	/** "Ann Brown" to "AB", "rigadmin" to "RI". */
+	private static function initials( $name ) {
+		$words = preg_split( '/\s+/u', trim( (string) $name ), -1, PREG_SPLIT_NO_EMPTY );
+		$first = function ( $word, $count ) { return function_exists( 'mb_substr' ) ? mb_substr( $word, 0, $count ) : substr( $word, 0, $count ); };
+		$text  = count( $words ) > 1 ? $first( $words[0], 1 ) . $first( end( $words ), 1 ) : $first( $words[0] ?? 'H', 2 );
+		return function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $text ) : strtoupper( $text );
+	}
+
+	/** Header bar, test mode strip and our own notices, inside the page panel. */
+	public function panel_top() {
+		if ( ! self::is_wizard() ) {
+			$this->bar();
+		}
+		// These matter most exactly here, so they come back after the clean-out
+		// above: account suspended, wrong API address, secrets not encrypted,
+		// confirmations not arriving, and changes the plugin made or wants checked.
+		ob_start();
+		Handypay_Settings::maybe_render_went_live_notice();
+		Handypay_Settings::maybe_render_suspended_notice();
+		Handypay_Settings::maybe_warn_api_base_changed();
+		Handypay_Settings::maybe_render_crypto_notice();
+		Handypay_Settings::maybe_render_webhook_missing_notice();
+		Handypay_Settings::maybe_render_flagged_notices();
+		Handypay_Currency_Check::maybe_render_notice();
+		/** Add-ons print their notices for HandyPay screens here. */
+		do_action( 'handypay_app_notices' );
+		$notices = trim( (string) ob_get_clean() );
+		// WordPress moves every notice on the page to just after this marker.
+		echo '<div class="hpu-notices"><hr class="wp-header-end">' . $notices . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by each notice.
+	}
+
+	private function bar() {
+		$test = Handypay_Settings::is_test_mode();
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Handypay_UI returns escaped markup.
+		echo '<div class="hpu-bar hpu-noprint">'
+			. Handypay_UI::button( __( 'Show or hide the menu (Ctrl or Cmd and B)', 'handypay-payments' ), array( 'size' => 'icon', 'icon' => 'panel', 'variant' => 'ghost', 'class' => 'hpu-bar__toggle', 'aria-controls' => 'hpu-nav' ) )
+			. '<span class="hpu-bar__line"></span><a class="hpu-bar__exit" href="' . esc_url( admin_url() ) . '" aria-label="' . esc_attr__( 'Back to WordPress', 'handypay-payments' ) . '">' . Handypay_UI::icon( 'exit', 14 ) . '<span>' . esc_html__( 'Back to WordPress', 'handypay-payments' ) . '</span></a><span class="hpu-bar__end">';
+		if ( ! Handypay_Settings::is_configured() && ! $test ) {
+			echo Handypay_UI::badge( 'inactive', __( 'Not connected', 'handypay-payments' ) );
+		} elseif ( $test ) {
+			echo Handypay_UI::badge( 'test', __( 'Test mode', 'handypay-payments' ) );
+		} else {
+			echo Handypay_UI::badge( 'active', __( 'Live', 'handypay-payments' ) );
+		}
+		echo Handypay_UI::button( __( 'Open portal', 'handypay-payments' ), array( 'href' => 'https://merchant.handypay.me/dashboard', 'size' => 'sm', 'variant' => 'ghost', 'new_tab' => true ) ) . '</span></div>';
+		if ( $test ) {
+			$has_key = '' !== (string) Handypay_Settings::get( 'test_api_key', '' );
+			echo '<div class="hpu-teststrip hpu-noprint"><span>' . esc_html(
+				$has_key
+					? __( 'Test mode: no real money moves. Pay with card 4242 4242 4242 4242, any future date, any CVC. Do not ship orders paid now.', 'handypay-payments' )
+					: __( 'Test mode is on but there is no test API key, so nobody can pay on this site.', 'handypay-payments' )
+			) . '</span>';
+			if ( Handypay_Settings::can_go_live() ) {
+				echo '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=handypay_go_live' ), 'handypay_go_live' ) ) . '">' . esc_html__( 'Go live', 'handypay-payments' ) . '</a>';
+			} elseif ( '' !== (string) Handypay_Settings::get( 'api_key', '' ) ) {
+				echo '<span>' . esc_html__( 'Finish HandyPay onboarding to go live.', 'handypay-payments' ) . '</span>';
+			}
+			echo '</div>';
+		}
+		// phpcs:enable
 	}
 }

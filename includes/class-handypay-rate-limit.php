@@ -91,7 +91,7 @@ class Handypay_Rate_Limit {
 	/** Standard JSON refusal for a throttled request. */
 	public static function refuse() {
 		wp_send_json_error(
-			array( 'message' => __( 'Too many attempts from your connection — please wait a moment and try again.', 'handypay-payments') ),
+			array( 'message' => __( 'Too many attempts from your connection. Please wait a moment and try again.', 'handypay-payments') ),
 			429
 		);
 	}

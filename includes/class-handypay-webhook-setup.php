@@ -251,6 +251,45 @@ class Handypay_Webhook_Setup {
 		}
 	}
 
+	/** Do the settings come from another address, so this is a copy of a shop that has the same key? */
+	public static function is_copy( $mode ) {
+		$home = self::state( $mode )['home'];
+		return '' !== $home && self::site_home() !== $home;
+	}
+
+	/**
+	 * Take this site's own endpoints off HandyPay, before its key is removed
+	 * (Disconnect in Settings). Endpoints of other sites are left alone.
+	 *
+	 * @param string $mode 'live' | 'test'.
+	 * @return true|WP_Error
+	 */
+	public static function remove( $mode ) {
+		$key = (string) Handypay_Settings::get( self::key_slot( $mode ), '' );
+		if ( '' === $key ) {
+			return true;
+		}
+		$client = new Handypay_Api_Client( null, $key );
+		$list   = $client->list_webhook_endpoints();
+		if ( is_wp_error( $list ) ) {
+			return $list;
+		}
+		$rows   = isset( $list['data'] ) && is_array( $list['data'] ) ? $list['data'] : $list;
+		$ours   = self::site_urls( rest_url( 'handypay/v1/webhook' ), self::state( $mode ) );
+		$result = true;
+		foreach ( (array) $rows as $row ) {
+			if ( ! is_array( $row ) || empty( $row['id'] ) || empty( $row['url'] ) || ( isset( $row['isActive'] ) && ! $row['isActive'] )
+				|| ! in_array( untrailingslashit( (string) $row['url'] ), $ours, true ) ) {
+				continue;
+			}
+			$gone = $client->delete_webhook_endpoint( $row['id'] );
+			if ( is_wp_error( $gone ) ) {
+				$result = $gone;
+			}
+		}
+		return $result;
+	}
+
 	// ── Sync ────────────────────────────────────────────────────────────────
 
 	/**
